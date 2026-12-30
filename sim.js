@@ -10,9 +10,9 @@ const ST = { burner: 0, vent: -140, patchL: -140, patchR: 140 };
 const LEVELS = [
   { n: '草原郵路', d: '學識睇風同送貨', len: 12, storm: 86,  peak: 0,   cloud: 0,   bird: 0,   goat: 0,   rock: 0, wind: [60, 95, 150, 215, 120] },
   { n: '風車谷',   d: '有逆風，有海鷗', len: 14, storm: 94,  peak: .35, cloud: 0,   bird: 13,  goat: 0,   rock: 0, wind: [-60, 60, 120, 180, 240] },
-  { n: '山羊嶺',   d: '高山，同埋山羊', len: 15, storm: 98, peak: .8,  cloud: 0,   bird: 17,  goat: .75, rock: 0, wind: [-70, 60, 130, 190, 250] },
-  { n: '雷雲海',   d: '唔好飛入黑雲',   len: 15, storm: 101, peak: .4,  cloud: .85, bird: 15,  goat: .3,  rock: 0, wind: [-80, 50, 140, 200, 260] },
-  { n: '火山夜航', d: '乜嘢都有',       len: 17, storm: 104, peak: .7,  cloud: .5,  bird: 12,  goat: .45, rock: 7, wind: [-90, 50, 150, 210, 270] },
+  { n: '山羊嶺',   d: '高山，同埋山羊', len: 15, storm: 92, peak: .8,  cloud: 0,   bird: 17,  goat: .75, rock: 0, wind: [-70, 60, 130, 190, 250] },
+  { n: '雷雲海',   d: '唔好飛入黑雲',   len: 15, storm: 90, peak: .4,  cloud: .65, bird: 17,  goat: .3,  rock: 0, wind: [-80, 50, 140, 200, 260] },
+  { n: '火山夜航', d: '乜嘢都有',       len: 15, storm: 90, peak: .6,  cloud: .4,  bird: 16,  goat: .45, rock: 11, wind: [-90, 50, 150, 210, 270] },
   { n: '無盡旅程', d: '睇下飛到幾遠',   len: 1e6, storm: 92, peak: .5,  cloud: .4,  bird: 15,  goat: .4,  rock: 0, wind: [-80, 50, 140, 200, 260] },
 ];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, num = (v, d = 0) => Number.isFinite(v) ? v : d;
@@ -63,7 +63,7 @@ function stepBody(p, inp, env, dt) {   // env: {tilt, carry}
   p.cd = Math.max(0, p.cd - dt); p.drop = Math.max(0, p.drop - dt); p.inv = Math.max(0, p.inv - dt); p.jumped = p.landed = false;
   if (p.hang) { p.vx = p.vy = 0; p.on = ''; p.use = false; return; }
   if (p.stun > 0) p.stun -= dt; const ok = p.stun <= 0, dir = ok ? (inp.r ? 1 : 0) - (inp.l ? 1 : 0) : 0; if (dir) p.f = dir;
-  const steep = Math.max(0, Math.abs(env.tilt) - .13) * Math.sign(env.tilt), heavy = env.carry === 'goat' ? .62 : env.carry ? .86 : 1;
+  const steep = Math.max(0, Math.abs(env.tilt) - .17) * Math.sign(env.tilt), heavy = env.carry === 'goat' ? .62 : env.carry ? .86 : 1;
   const want = dir * C.RUN * heavy + (p.on ? steep * 850 : 0), acc = p.on ? (dir ? 2600 : 1700) : 1500;
   p.vx += clamp(want - p.vx, -acc * dt, acc * dt);
   p.buf = inp.j && ok ? .13 : Math.max(0, p.buf - dt); p.coy = p.on ? .1 : Math.max(0, p.coy - dt);
@@ -116,14 +116,14 @@ function context(W, id, x, y) {
     if (m.carry === 'coal' && W.fuel < 84) return { k: 'load', t: '入煤' };
     return W.fuel > 0 ? { k: 'burn', hold: 1, t: '㩒住噴火升高' } : { k: 'no', t: '冇煤喇！' };
   }
-  if (!m.carry) { let b = null, bd = 58; for (const o of W.items) { const d = Math.hypot(o.x - x, (o.y - y) * .8); if (d < bd) { bd = d; b = o; } } if (b && !(Math.abs(x - ST.vent) < 34 && y > -40 && b.k !== 'goat' && Math.abs(b.x - x) > 22)) return { k: 'pick', i: b.id, t: { coal: '執煤', box: '執包裹', goat: '抱起隻羊' }[b.k] || '執起' }; }
+  if (!m.carry) { let b = null, bd = 1e9; const want = W.fuel < 45 ? 'coal' : nextV(W) < 1000 ? 'box' : ''; for (const o of W.items) { const r = Math.hypot(o.x - x, (o.y - y) * .8), d = r - (o.k === want ? 40 : 0); if (r < 58 && d < bd) { bd = d; b = o; } } if (b && !(Math.abs(x - ST.vent) < 34 && y > -40 && b.k !== 'goat' && Math.abs(b.x - x) > 22)) return { k: 'pick', i: b.id, t: { coal: '執煤', box: '執包裹', goat: '抱起隻羊' }[b.k] || '執起' }; }
   if (Math.abs(x - ST.vent) < 40 && y > -40) return { k: 'vent', hold: 1, t: '㩒住放氣下降' };
   if (m.carry) return { k: 'put', t: '放低' };
   return null;
 }
 function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
   const m = W.P[id]; if (!m) return; const k = a[1], x = clamp(num(a[2]), -900, 900), y = clamp(num(a[3]), -900, 900);
-  if (k === 'emo') { ev(W, 'emo', m.slot, 0, clamp(num(a[4]) | 0, 0, 3)); return; }
+  if (k === 'emo') { const e = clamp(num(a[4]) | 0, 0, 3); ev(W, 'emo', m.slot, 0, e); if (!m.bot && e < 3 && W.ph === 'play') { W.call = { k: e, t: W.T, h: -W.b.y + [320, -320, 0][e] }; for (const q in W.P) if (W.P[q].bot) { ev(W, 'emo', W.P[q].slot, 0, 4); break; } } return; }   // computer teammates obey calls
   if (W.ph !== 'play') return;
   if (k === 'fall') { if (!m.hang) { m.hang = crew(W) > 1 ? 9 : 3; m.hx = x < 0 ? -C.HB : C.HB; m.s[4]++; if (m.carry) { toss(W, { k: m.carry, x, y, vx: 0, vy: 0 }); m.carry = ''; } ev(W, 'fall', x, y, m.slot); } return; }
   if (m.hang) return;
@@ -161,28 +161,30 @@ function stepWorld(W, pos, dt) {
   const wantV = clamp((neutral - W.heat) * 7.5, -190, 190); b.vy += (wantV - b.vy) * Math.min(1, dt * 1.6);
   if (b.y < -1470 && b.vy < 0) b.vy *= 1 - Math.min(1, dt * 6);
   /* tilt: everybody's weight counts */
-  let tq = 0; for (const q of ids) { const p = pos[q], m = W.P[q]; tq += (m.hang ? m.hx * 1.2 : p ? p.x : 0) * (11 + (WT[m.carry] || 0) * .5); } for (const o of W.items) tq += o.x * WT[o.k] * .4;
-  const lim = 2300 * (1 + .55 * n), target = .3 * Math.tanh(tq / lim); W.vt += ((target - W.tilt) * 9 - W.vt * 3.4) * dt; W.tilt = clamp(W.tilt + W.vt * dt, -.42, .42);
+  let tq = 0; for (const q of ids) { const p = pos[q], m = W.P[q]; tq += (m.hang ? m.hx * 1.2 : p ? p.x : 0) * (11 + (WT[m.carry] || 0) * .5); } for (const o of W.items) tq += o.x * WT[o.k] * .25;
+  const lim = 4200 + 1200 * n, target = .3 * Math.tanh(tq / lim); W.vt += ((target - W.tilt) * 9 - W.vt * 3.4) * dt; W.tilt = clamp(W.tilt + W.vt * dt, -.42, .42);
   /* drift: the wind does the work, leaning helps a little */
-  const wv = windAt(W, b.x, b.y - 60) + W.tilt * 230 + (W.storm > b.x - 230 ? 130 : 0); b.vx += (wv - b.vx) * Math.min(1, dt * .9); b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < 0) { b.x = 0; b.vx = Math.max(0, b.vx); }
+  const wv = windAt(W, b.x, b.y - 60) + W.tilt * 120 + (W.storm > b.x - 230 ? 130 : 0); b.vx += (wv - b.vx) * Math.min(1, dt * .9); b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < 0) { b.x = 0; b.vx = Math.max(0, b.vx); }
   /* ground and peaks */
   let gmax = -1e9, gx = 0; for (const dx of [-C.HB, -C.HB / 2, 0, C.HB / 2, C.HB]) { const g = ground(W, b.x + dx); if (g > gmax) { gmax = g; gx = dx; } }
   if (b.y > -gmax - 34) {
     const steep = ground(W, b.x + 170) - ground(W, b.x - 170), hard = Math.abs(steep) > 130 || b.vy > 120;
-    b.y = -gmax - 34; if (hard) { hurt(W, 13, '撞山'); if (Math.abs(steep) > 130) b.vx = -Math.sign(steep) * 90; b.vy = -170; W.heat = Math.max(W.heat, neutral + 8); W.vt += Math.sign(gx || 1) * .9; ev(W, 'crash', gx, 20); for (const q of ids) knock(W, q, -Math.sign(steep || 1) * 260, -330, false); for (const o of W.items) { o.vy = -260; o.vx += (Math.random() - .5) * 260; } }
-    else { b.vy = Math.min(b.vy, 0); }
+    b.y = -gmax - 34; if (hard) { { const hill = Math.abs(steep) > 130; hurt(W, 13, hill ? '撞山' : '落得太快，跌親'); ev(W, 'crash', gx, 20, hill ? 1 : 0); } if (Math.abs(steep) > 130) b.vx = -Math.sign(steep) * 90; b.vy = -170; W.heat = Math.max(W.heat, neutral + 8); W.vt += Math.sign(gx || 1) * .9; for (const q of ids) knock(W, q, -Math.sign(steep || 1) * 260, -330, false); for (const o of W.items) { o.vy = -260; o.vx += (Math.random() - .5) * 260; } }
+    else { b.vy = Math.min(b.vy, 0); if (t > (W.lv ? 8 : 14)) { b.vx *= 1 - Math.min(1, dt * 2.6); W.scr = (W.scr || 0) + dt; if (W.scr > .4) { W.hp -= 6 * dt; W.why = '拖地拖爛個籃'; W.ts = (W.ts || 0) - dt; if (W.ts <= 0) { W.ts = 1.2; ev(W, 'scrape', 0, 30); } } } }
   }
-  /* storm wall behind */
-  const lead = b.x - W.storm; W.storm += dt * (t < 6 ? 0 : L.storm * (1 + (W.lv === 5 ? Math.min(.9, t / 500) : t / 900)) * (lead > 1500 ? 1.7 : 1)); if (W.storm > b.x - 230) { W.hp -= 7 * dt; W.why = '俾風暴吞咗'; if (Math.random() < dt * 1.5) { ev(W, 'gust'); for (const q of ids) knock(W, q, 180, -160, false); } }
+  else W.scr = Math.max(0, (W.scr || 0) - dt * .7);
+  /* storm wall behind: it never drops far out of sight */
+  W.storm = Math.max(W.storm, b.x - 2500);
+  const lead = b.x - W.storm; W.storm += dt * (t < 6 ? 0 : L.storm * [1, .8, .92, 1, 1][n] * (1 + (W.lv === 5 ? Math.min(.9, t / 500) : t / 900)) * (lead > 1500 ? 1.7 : 1)); if (W.storm > b.x - 230) { W.hp -= 7 * dt; W.why = '俾風暴吞咗'; if (Math.random() < dt * 1.5) { ev(W, 'gust'); for (const q of ids) knock(W, q, 180, -160, false); } }
   /* clouds */
   if (inCloud(W, b.x, b.y - 150)) { W.bolt += dt; if (W.bolt > 2.1) { W.bolt = 0; W.hp -= 11; W.why = '俾雷劈'; ev(W, 'bolt', (Math.random() - .5) * 300, -30); for (const q of ids) knock(W, q, (Math.random() - .5) * 500, -330, true); if (Math.random() < .5) hole(W); } } else W.bolt = Math.max(0, W.bolt - dt);
   /* cargo sliding about */
   for (let i = W.items.length - 1; i >= 0; i--) {
-    const o = W.items[i]; o.a += dt; const slope = Math.abs(W.tilt) > .055 ? W.tilt : 0, py = o.y;
+    const o = W.items[i]; o.a += dt; const slope = Math.abs(W.tilt) > .13 ? W.tilt : 0, py = o.y;
     o.vy += 1300 * dt;
     if (o.k === 'goat') { o.w = (o.w ?? 1) - dt; if (o.w <= 0) { o.w = .8 + Math.random() * 1.6; o.dir = Math.random() < .3 ? 0 : Math.random() < .5 ? -1 : 1; o.ch = Math.random() < .4 ? 1 : 0; if (o.ch) ev(W, 'baa', o.x, o.y); }
       if (o.y > -2) { o.vx += ((o.dir || 0) * (o.ch ? 330 : 90) + slope * 500 - o.vx) * Math.min(1, dt * 5); if (o.ch) for (const q in pos) if (W.P[q] && Math.abs(pos[q].x - o.x) < 36 && pos[q].y > -46) { knock(W, q, Math.sign(o.vx || 1) * 380, -330, true); o.ch = 0; o.w = 1; ev(W, 'butt', o.x, -40); } } }
-    else if (o.y > -2) o.vx += (slope * 1900 - o.vx * 1.9) * dt;
+    else if (o.y > -2) { o.vx += (slope * 1500 - o.vx * (slope ? 1.9 : 6)) * dt; for (const z of W.items) if (z !== o && z.y > -2 && Math.abs(z.x - o.x) < 30) o.x += (o.x - z.x || o.id - z.id) > 0 ? 60 * dt : -60 * dt; }
     o.x += o.vx * dt; o.y += o.vy * dt;
     const edge = C.HB - 18; if (o.y > -C.RAIL && Math.abs(o.x) > edge && Math.abs(o.x) < C.HB + 14 && py > -C.RAIL - 6) { o.x = Math.sign(o.x) * edge; o.vx *= -.25; }
     if (Math.abs(o.x) <= C.HB && o.y >= 0) { o.y = 0; o.vy = 0; }
@@ -218,7 +220,7 @@ function stepWorld(W, pos, dt) {
     else { d.p -= dt; if (d.p <= 0) hole(W, d.tx); for (const q in pos) if (!pos[q].on && Math.hypot(pos[q].x - d.lx, pos[q].y - 60 - d.ly) < 66) { d.dead = 1; ev(W, 'bird', d.lx, d.ly); } }
   }
   /* volcano rocks */
-  if (L.rock) { W.tr -= dt; if (W.tr <= 0) { W.tr = L.rock * (.7 + Math.random() * .6); W.rocks.push({ id: nid(W), x: b.x + b.vx * 1.6 + (Math.random() - .5) * 700, y: b.y - 1000, vy: 330 }); } }
+  if (L.rock) { W.tr -= dt * (n === 1 ? .6 : 1); if (W.tr <= 0) { W.tr = L.rock * (.7 + Math.random() * .6); W.rocks.push({ id: nid(W), x: b.x + b.vx * 1.6 + (Math.random() - .5) * 700, y: b.y - 1000, vy: 330 }); } }
   for (let i = W.rocks.length - 1; i >= 0; i--) { const o = W.rocks[i]; o.vy += 60 * dt; o.y += o.vy * dt; const lx = o.x - b.x, ly = o.y - b.y; if (Math.abs(lx) < 215 && ly > -470 && ly < -300) { W.rocks.splice(i, 1); hole(W, lx); W.hp -= 7; W.why = '俾火山石打中'; ev(W, 'rock', lx, ly); W.vt += Math.sign(lx) * .8; } else if (o.y > -ground(W, o.x)) { W.rocks.splice(i, 1); ev(W, 'smash', lx, ly); } }
   for (const q of ids) { const m = W.P[q]; if (m.hang) { m.hang = Math.max(0, m.hang - dt); if (!m.hang) m.rs++; } }
   if (W.hp <= 0) { W.hp = 0; end(W, false); } else if (b.x >= L.len * C.SEG) end(W, true);
@@ -235,6 +237,13 @@ function autoAim(W, id, p) {
   for (const d of W.birds) if (!d.dead) { const x = d.lx * c - d.ly * s, y = d.lx * s + d.ly * c; add(W.b.x + x, W.b.y + y, d.p < 3.4 ? .3 : .6); }
   for (const o of picksNear(W, W.b.x)) if (!W.gone[o.id] && !W.hooks.some(h => h.c && 0)) { const d = Math.hypot(o.x - px, o.y - py) / C.HOOKV; add(o.x - W.b.vx * d, bob(o, W.T) - W.b.vy * d, o.k === 'goat' ? 2 : W.fuel < 45 && o.k === 'coal' ? .5 : 1); }
   return best;
+}
+/* Where something thrown from (x,y) in the basket will land, in world x. Same numbers as the real fall. */
+function landing(W, x, y, vx, vy) {
+  const dt = 1 / 30; let n = 0; while (n++ < 60 && !(Math.abs(x) > C.HB + 16 && (y > 10 || vy > 0))) { vy += 1300 * dt; x += vx * dt; y += vy * dt; if (Math.abs(x) <= C.HB && y >= 0) return null; }
+  const c = Math.cos(W.tilt), s = Math.sin(W.tilt), t = n * dt; let X = W.b.x + W.b.vx * t + x * c - y * s, Y = W.b.y + W.b.vy * t + x * s + y * c, u = W.b.vx + vx * .3, v = W.b.vy + vy * .6;
+  for (n = 0; n < 240 && Y < -ground(W, X) - 6; n++) { v = Math.min(v + 900 * dt, 620); u *= 1 - 2.2 * dt; X += u * dt; Y += v * dt; }
+  const w = seg(W, Math.floor(X / C.SEG)).village; return { x: X, ok: !!w && Math.abs(X - w.x) < w.w };
 }
 const overVillage = W => { const x = W.b.x + W.b.vx * .85, v = seg(W, Math.floor(x / C.SEG)).village; return v && Math.abs(x - v.x) < v.w ? v : null; };
 
@@ -264,21 +273,25 @@ function plan(W) {   // best altitude for the next stretch: fast wind, no rock, 
   for (let k = 0; k < C.BANDS; k++) { const h = (k + .5) * C.BAND + 60; let s = 0; for (let d = 100; d <= 1300; d += 150) { const xx = x + d; if (ground(W, xx) + 120 > h) s -= 420; if (inCloud(W, xx, -h - 90)) s -= 260; s += windAt(W, xx, -h - 60) * (d < 700 ? 1 : .5) * .25; } s -= Math.abs(h + W.b.y) * .11; if (s > bs) { bs = s; best = h; } }
   return best;
 }
+function heed(W) { let g = 0; for (let d = 0; d <= 1000; d += 100) g = Math.max(g, ground(W, W.b.x + d) + 170); const c = W.call, on = c && c.k < 2 && W.T >= c.t && W.T - c.t < 9; return Math.max(g, on ? Math.min(c.h, 1420) : Math.min(-W.b.y, 1420)); }
 const nextV = W => { const s = Math.floor(W.b.x / C.SEG); for (let i = s; i <= s + 1; i++) { const v = seg(W, i).village; if (v && v.x + v.w > W.b.x) return v.x - W.b.x; } return 1e9; };
 function think(W, id, p, mem, dt) {
   const m = W.P[id], inp = { l: 0, r: 0, d: 0, j: 0, jh: 1 }, out = []; let use = false; mem.cd = (mem.cd || 0) - dt; mem.re = (mem.re || 0) - dt;
   if (!m || m.hang || W.ph !== 'play' || p.stun > 0) return { inp, out, use };
   const act = (k, a, b) => { if (mem.cd <= 0) { out.push([k, p.x, p.y, a, b]); mem.cd = .38 + Math.random() * .25; } }, go = (x, tol = 12) => { if (Math.abs(x - p.x) > tol) { inp[x > p.x ? 'r' : 'l'] = 1; return false; } return true; };
-  if (mem.re <= 0) { mem.re = .35; mem.h = plan(W); }
+  if (mem.re <= 0) { mem.re = .35; mem.h = Object.keys(W.P).some(q => q !== id && !W.P[q].bot) ? heed(W) : plan(W); }
   const ids = Object.keys(W.P).sort((a, b) => W.P[a].slot - W.P[b].slot), bots = ids.filter(q => W.P[q].bot || q === id), rank = bots.indexOf(id), pilot = rank === 0, n = ids.length, others = q => (W.pos || {})[q];
   const taken = x => ids.some(q => q !== id && others(q) && others(q).use && Math.abs(others(q).x - x) < 50);
   const c = context(W, id, p.x, p.y), hung = ids.find(q => q !== id && W.P[q].hang), err = mem.h + W.b.y, slack = (err + W.b.vy * 1.9) / 60;   // slack>0: need to climb
+  /* With a person aboard, choosing the altitude is their job: bots only follow calls and keep off the rocks. */
+  const human = ids.some(q => q !== id && !W.P[q].bot), call = human && W.call && W.T - W.call.t < 9 && W.T >= W.call.t ? W.call : null;
   if (hung && rank === 0 || c && c.k === 'pull') { if (go(Math.sign(W.P[hung].hx) * 190)) act('use'); return { inp, out, use }; }
   if (m.carry === 'coal' && W.fuel < 84) { if (go(0, 20)) act('use'); return { inp, out, use }; }
-  if (m.carry === 'box' || m.carry === 'goat') { const v = overVillage(W); const sd = mem.sd || (mem.sd = Math.random() < .5 ? -1 : 1); if (v) { p.f = sd; if (go(sd * 170, 30)) act('fire', sd, -.7); return { inp, out, use }; } if (nextV(W) < 1100) { go(sd * 170, 30); if (!pilot || n > 1) return { inp, out, use }; } else if (W.items.length < 12) { if (go((rank % 2 ? -1 : 1) * 90, 30)) act('use'); return { inp, out, use }; } }
-  if (pilot) { if (slack > .5 && W.fuel > 0 && !taken(0)) { if (go(0, 24)) use = true; return { inp, out, use }; } if (slack < -2.4 && !taken(ST.vent)) { if (go(ST.vent, 16)) use = true; if (use && c && c.k !== 'vent') act('use'); return { inp, out, use }; } }
+  if (pilot && W.fuel > 0 && !taken(0) && -W.b.y - Math.max(ground(W, W.b.x), ground(W, W.b.x + 350)) < 110 && W.b.vy > -60) { if (go(0, 24)) use = true; return { inp, out, use }; }   // about to touch down: nothing else matters
+  if (m.carry === 'box' || m.carry === 'goat') { const v = overVillage(W); const sd = mem.sd || (mem.sd = Math.random() < .5 ? -1 : 1); if (nextV(W) < 1100 || v) { const l = landing(W, sd * 170, -44, sd * 524, -367); p.f = sd; if (l && l.ok) { if (go(sd * 170, 30)) act('fire', sd, -.7); return { inp, out, use }; } } if (nextV(W) < 1100) { go(sd * 170, 30); if (!pilot || n > 1) return { inp, out, use }; } else if (W.items.length < 12) { if (go((rank % 2 ? -1 : 1) * 90, 30)) act('use'); return { inp, out, use }; } }
+  if (pilot) { if (slack > .5 && W.fuel > 0 && !taken(0)) { if (go(0, 24)) use = true; return { inp, out, use }; } if (slack < (call ? -.8 : -2.4) && (!human || call) && !taken(ST.vent)) { if (go(ST.vent, 16)) use = true; if (use && c && c.k !== 'vent') act('use'); return { inp, out, use }; } }
   if (m.carry === 'coal') { if (go(rank % 2 ? 70 : -70, 14)) act('use'); return { inp, out, use }; }
-  if (!m.carry && W.fuel < 62) { const o = W.items.filter(o => o.k === 'coal').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (o) { if (go(o.x, 18)) act('use'); return { inp, out, use }; } }
+  if (!m.carry && W.fuel < (call && call.k === 2 ? 84 : 62)) { const o = W.items.filter(o => o.k === 'coal').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (o) { if (go(o.x, 18)) act('use'); return { inp, out, use }; } }
   if (W.holes.length && (n === 1 || !pilot || bots.length === 1 && slack < .5)) { const h = W.holes[0], x = Math.sign(h.x) * 140; if (p.on === 'p' && Math.sign(p.x) === Math.sign(h.x)) use = go(x, 40); else if (go(x, 20) && p.on === 'f') inp.j = 1; return { inp, out, use }; }
   if (p.on === 'p' && !W.holes.length) inp.d = 1;
   if (!m.carry && nextV(W) < 900) { const o = W.items.filter(o => o.k === 'box' || o.k === 'goat').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (o) { if (go(o.x, 18)) act('use'); return { inp, out, use }; } }
@@ -286,5 +299,5 @@ function think(W, id, p, mem, dt) {
   if (Math.abs(W.tilt) > .1) go(-Math.sign(W.tilt) * 150, 30); else go([30, -90, 110, -30][m.slot], 40);
   return { inp, out, use };
 }
-Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, startRun, context, act, stepWorld, goals, dist, total, crew, bob, picksNear, autoAim, overVillage, pack, unpack, think, plan, WT });
+Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, startRun, context, act, stepWorld, goals, dist, total, crew, bob, picksNear, autoAim, overVillage, landing, nextV, pack, unpack, think, plan, WT });
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

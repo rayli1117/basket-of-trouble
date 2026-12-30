@@ -49,6 +49,7 @@ const S = {
   warn: t => [0, .18, .36].forEach(d => tone(1200, t + d, .08, 'square', .07)), bolt: t => { noise(t, .9, 160, 2.2); noise(t, .15, 4000, .9); }, fire: t => noise(t, .7, 1200, .6), out: t => noise(t, .4, 5000, .5), rock: t => { noise(t, .3, 250, 1.4); tone(90, t, .3, 'square', .25, 40); },
   fall: t => tone(700, t, .6, 'triangle', .25, 130), pull: t => [440, 660, 880].forEach((f, i) => tone(f, t + i * .07, .12, 'triangle', .3)), vote: t => tone(660, t, .12, 'square', .13, 880), buy: t => [784, 988, 1175, 1568].forEach((f, i) => tone(f, t + i * .07, .16, 'square', .12)),
   go: t => [523, 659, 784].forEach((f, i) => tone(f, t + i * .1, .2, 'square', .13)), stage: t => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * .11, .3, 'square', .14)), over: t => [392, 349, 311, 262].forEach((f, i) => tone(f, t + i * .22, .35, 'square', .15)),
+  scrape: t => noise(t, .35, 260, 1.1),
   low: t => { tone(880, t, .09, 'square', .1); tone(660, t + .12, .09, 'square', .1); }, emo: t => { tone(700, t, .06, 'triangle', .3); tone(940, t + .06, .1, 'triangle', .3); },
 };
 window.Sfx = { start, play(k) { if (ac && on && S[k]) try { S[k](ac.currentTime); } catch {} }, get on() { return on; }, toggle() { on = !on; start(); if (out) out.gain.value = on ? .5 : 0; try { localStorage.setItem('basket.snd', on ? '1' : '0'); } catch {} return on; }, tense(v) { tense = v; } };
