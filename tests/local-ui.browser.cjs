@@ -55,6 +55,53 @@ const assert = require('node:assert/strict');
       assert.ok(geometry[0] >= 0 && geometry[1] <= width && geometry[2] <= geometry[3], JSON.stringify(geometry));
       await snap('crew-' + width);
     }
+    // Repaint a copy of a four-seat frame over the first village. Keep the live
+    // flight intact. Measure canvas text and the DOM cards in the same CSS pixels.
+    for (const reducedMotion of ['no-preference','reduce']) {
+      await p.emulateMedia({reducedMotion});
+      for (const [width,height] of [[1280,720],[1280,800],[960,540],[800,450]]) {
+        await p.setViewportSize({width,height});
+        const result = await p.evaluate(async () => {
+          const frame = R.frame;
+          const s = await new Promise(resolve => {
+            R.frame = current => { R.frame = frame; frame(current); resolve(structuredClone(current)); };
+          });
+          const w = s.W;
+          w.sd = 542770030;
+          w.tilt = .225;
+          const v = G.seg(w,1).village;
+          s.b = w.b = {x:v.x-222, y:-1462, vx:0, vy:0};
+          const hanging = s.players.find(q => q.m.localSeat === 1);
+          Object.assign(hanging.m, {hang:7.5, hx:232});
+          Object.assign(hanging.p, {hang:true, x:232});
+          s.players.find(q => q.p === s.me).m.carry = 'box';
+          s.aim = {throw:1, x:180, y:-44, vx:540, vy:-150};
+          const canvas = document.querySelector('canvas'), g = canvas.getContext('2d');
+          const ratio = canvas.clientHeight / canvas.height;
+          const top = document.querySelector('#seatCues').getBoundingClientRect().top;
+          const marks = {};
+          const fill = g.fillText;
+          g.fillText = function(text,x,y,...args) {
+            if (/村莊喺下面|秒爬返|^掟得！$|^\+3$/.test(text)) {
+              const t = this.getTransform(), pos = t.transformPoint(new DOMPoint(x,y));
+              const size = Math.hypot(t.c,t.d);
+              marks[text] = (pos.y + size * (text === '+3' ? 32 : 20)) * ratio;
+            }
+            return fill.call(this,text,x,y,...args);
+          };
+          try {
+            R.event([1,'deliver',222,0,3]);
+            frame(s);
+          } finally { delete g.fillText; R.clear(); }
+          return {top,marks};
+        });
+        const info = JSON.stringify({width,height,reducedMotion,...result});
+        assert.equal(Object.keys(result.marks).length, 4, info);
+        assert.ok(Object.values(result.marks).every(bottom => bottom <= result.top - 8), info);
+      }
+    }
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    console.log('Four-seat village, receipt, throw and rescue labels clear cards at four sizes in both motion modes');
     await tap(0,9);
     await p.waitForSelector('#menu');
     assert.equal(await p.locator('#keys b').nth(4).getAttribute('data-pad'), 'X');

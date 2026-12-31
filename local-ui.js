@@ -43,7 +43,8 @@ function update(cues, pad) {
   }
   for (let i = cues.length; i < cards.length; i++) if (!cards[i].hidden) cards[i].hidden = true;
 }
-function trajectories(g, cues) {
+function trajectories(g, cues, tilt, bottom) {
+  const sin = Math.sin(tilt), cos = Math.cos(tilt);
   g.save();
   for (const {aim:a, color, seat, missing} of cues) {
     if (!a || missing) continue;
@@ -54,6 +55,7 @@ function trajectories(g, cues) {
     for (let i = 1; i <= steps; i++) {
       const t = i * (a.throw ? .05 : 40);
       const x = a.x + t * a.vx, y = a.y + t * a.vy + (a.throw ? 650 * t * t : 0);
+      if (x * sin + y * cos + 6 > bottom) continue;
       g.globalAlpha = 1 - i / 19;
       g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); g.stroke();
     }
@@ -66,11 +68,13 @@ function trajectories(g, cues) {
       g.strokeStyle = color; g.lineWidth = 4; g.stroke();
       if (Math.abs(x) < 265 && y > -160) continue;
       const tx = x + Math.cos(angle) * 49, ty = y + Math.sin(angle) * 49;
+      // A lock outside the playable strip still has a colour and action on its card.
+      if (tx * sin + ty * cos + 20 > bottom) continue;
       g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.strokeStyle = '#2b1b33'; g.strokeText('P' + (seat + 1), tx, ty); g.fillText('P' + (seat + 1), tx, ty);
     }
   }
   g.restore();
 }
-window.SeatUI = {update, trajectories};
+window.SeatUI = {update, trajectories, top: () => strip.getBoundingClientRect().top};
 })();
