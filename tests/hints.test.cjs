@@ -57,3 +57,13 @@ test('scraping overrides the timed hook lesson and hangs show a usable call', ()
   state.touch = true;
   assert.match(read(260, true), /救命/);
 });
+
+test('pad prompts distinguish directions from the jump button and show shared controls', () => {
+  const { read, state } = game();
+  state.pad = true;
+  assert.match(read(60), /← 向左/);
+  assert.match(read(-60), /→ 向右/);
+  assert.match(read(0), /F \/ X/);
+  state.me.hang = 3;
+  assert.match(read(0), /4 \/ RT/);
+});

@@ -3,24 +3,32 @@ function flightHint(W, s, scraping) {
   const p = s.me, m = s.players.find(q => q.p === p)?.m;
   if (!m || s.help) return '';
   const en = typeof Lang !== 'undefined' && Lang.en;
-  const interact = s.touch ? 'Use' : 'F', launch = s.touch ? 'Hook/Toss' : s.mouse ? 'Click' : 'J';
+  // A second pad may belong to another seat. Keep keyboard alternatives visible.
+  const interact = s.touch ? 'Use' : s.pad ? 'F / X' : 'F';
+  const launch = s.touch ? 'Hook/Toss' : s.pad ? 'J / B' : s.mouse ? 'Click' : 'J';
   const action = en && s.ctx ? Lang.action(W, s.ctx) : '';
-  const use = s.touch ? '「用」' : ' F', fire = s.touch ? '「鉤／掟」' : s.mouse ? '左鍵' : ' J ';
+  const use = s.touch ? '「用」' : ' ' + interact, fire = s.touch ? '「鉤／掟」' : s.pad ? ' J / B ' : s.mouse ? '左鍵' : ' J ';
   const k = s.ctx?.k, t = W.T - W.t0;
-  const to = x => en ? (p.x > x ? (s.touch ? 'Left' : 'A') : (s.touch ? 'Right' : 'D')) : p.x > x ? (s.touch ? '撳「左」' : '按 A 向左') : (s.touch ? '撳「右」' : '按 D 向右');
+  const to = x => {
+    const left = p.x > x;
+    if (s.touch) return en ? (left ? 'Left' : 'Right') : (left ? '撳「左」' : '撳「右」');
+    // Arrow keys and the D-pad both move. Pad A jumps, unlike keyboard A.
+    const input = s.pad ? (left ? '←' : '→') : (left ? 'A' : 'D');
+    return en ? input : '按 ' + input + (left ? ' 向左' : ' 向右');
+  };
   const atStove = k === 'burn' || k === 'load';
   const stove = en ? (
     k === 'load' ? interact + ': Load coal' : k === 'burn' ? 'Hold ' + interact + ' to rise'
-      : p.on === 'p' ? (s.touch ? 'Drop' : 'S') + ': Back to deck'
+      : p.on === 'p' ? (s.touch ? 'Drop' : s.pad ? 'S / Y' : 'S') + ': Back to deck'
       : p.y <= -40 ? 'Land by the burner' : to(0) + ': Move to the burner'
   ) : k === 'load' ? '撳' + use + ' 入煤' : k === 'burn' ? '㩒住' + use + ' 噴火升高'
-    : p.on === 'p' ? (s.touch ? '撳「落」' : '按 S') + ' 落返籃底'
+    : p.on === 'p' ? (s.touch ? '撳「落」' : s.pad ? '按 S / Y' : '按 S') + ' 落返籃底'
     : p.y <= -40 ? '落返籃底，行去中間個爐' : to(0) + '，行去中間個爐';
   const pick = k === 'pick' && W.items.find(o => o.id === s.ctx.i)?.k;
   const cargo = m.carry === 'box' || m.carry === 'goat';
   if (p.hang || m.hang) {
     if (G.crew(W) === 1) return en ? 'Hang on! You’ll climb back up soon.' : '捉實！等一陣會自動爬返上嚟';
-    return en ? (s.touch ? 'Help' : '4') + ': Call for rescue!' : s.touch ? '撳「救命」叫隊友拉你！' : '按 4 叫隊友拉你！';
+    return en ? (s.touch ? 'Help' : s.pad ? '4 / RT' : '4') + ': Call for rescue!' : s.touch ? '撳「救命」叫隊友拉你！' : s.pad ? '按 4 / RT 叫隊友拉你！' : '按 4 叫隊友拉你！';
   }
   if (k === 'pull') return en ? interact + ': ' + action + '!' : '撳' + use + ' ' + s.ctx.t + '！';
   if (W.fuel <= 0) {

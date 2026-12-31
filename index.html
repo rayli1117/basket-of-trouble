@@ -112,6 +112,7 @@ html[lang=en] #stats{font-size:15px}
 <section id="title" class="panel">
   <div>
   <header><h1>一籃子麻煩</h1><button id="titleLanguage" class="language"></button></header><p class="sub">1 至 4 人合作。冇軚盤，只可以升降搵風。鉤貨、送貨，唔好俾風暴追到。</p>
+  <p id="controllerJoin" hidden>手掣 A 確認。自己開波後，其他手掣撳 Start 加入，最多 4 人。</p>
   <input id="name" maxlength="10" autocomplete="off" aria-label="你嘅名">
   <div id="skins"></div></div>
   <div><div class="lvs" id="lvA"></div><p id="lvD"></p>
@@ -133,11 +134,12 @@ html[lang=en] #stats{font-size:15px}
 </section>
 <section id="menu" class="panel mid" hidden>
   <header><h2>點玩</h2><button id="menuLanguage" class="language"></button></header>
+  <p id="controllerHelp" hidden>手掣左搖桿行，A 跳，Y 落，X 用，B 鉤／掟，Start 選單。</p>
   <p id="liveNotice" hidden>連線中，開選單唔會暫停！</p>
   <div id="keys"><b><span>A D</span><span>左／右</span></b><span>行。所有人嘅重量都會令個籃傾側</span><b><span>W 或 Space</span><span>跳</span></b><span>跳。補窿要跳上兩邊木板</span><b><span>S</span><span>落</span></b><span>由木板跳返落嚟</span><b><span>左鍵或 J</span><span>鉤／掟</span></b><span>射鉤攞嘢、打海鷗。手上有嘢就係掟出去</span><b><span>F 或 E</span><span>用</span></b><span>執嘢、入煤、拉隊友。㩒住就係噴火、放氣、補窿</span><b><span>1 至 4</span><span>下方指令</span></b><span>嗌隊友</span></div>
   <button id="resume" class="go wide">繼續玩</button><button id="snd" class="wide"></button><button id="quit" class="wide">離開呢局</button>
   <div class="mixer"></div>
 </section>
 <div id="toast" role="status" hidden></div><div id="lost" hidden>斷咗線，重新連緊…</div>
-<script src="sim.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="language.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="main.js"></script>
+<script src="sim.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="language.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="input.js"></script><script src="main.js"></script>
 </body></html>
