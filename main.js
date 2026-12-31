@@ -144,7 +144,7 @@ function other(id, a) {   // a remote body, eased towards what they last sent
 function listen() {   // read what everybody last published
   if (!net) return; const now = performance.now(), peers = net.peers(); let bh = null;
   for (const [id, incoming] of peers) {
-    if (id === myId || !CrewInput.packet(id, incoming)) continue;
+    if (id === myId || !CrewInput.packet(id, incoming, id === hostId ? checkpoint : null)) continue;
     let s = seen.get(id);
     if (!s || incoming.c > s.c) {
       s = {c: incoming.c, at: now, d: incoming};
@@ -165,7 +165,7 @@ function listen() {   // read what everybody last published
   if (bh) {
     hostSeen = bh.at;
     const T = clockOf(bh.d);
-    if (T !== snapT || hostId !== bh.id) {
+    if (T !== snapT || hostId !== bh.id || checkpoint?.r !== bh.d.r) {
       const n = G.unpack(bh.d.w);
       if (n) { snapT = T; checkpoint = bh.d.w; adopt(n); }
     }
