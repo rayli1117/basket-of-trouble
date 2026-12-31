@@ -1,4 +1,4 @@
-// node tests/crew-benchmark.cjs [seeds] [bots] [route index] [optional policy: pilot|idle|single|direct] [first seed]
+// node tests/crew-benchmark.cjs [seeds] [bots] [route index] [optional policy: pilot|paced|idle|single|direct] [first seed]
 // Replay on the actual simulation clock, with separate map and event seeds.
 const assert = require('node:assert/strict');
 require('../sim.js');
@@ -32,8 +32,13 @@ function fly(seed, bots, policy, level = 0) {
         p.kn = m.kn;
         let inp = {};
         // Same control path as the browser's AUTOPILOT harness.
-        if (m.bot || policy === 'pilot') {
-          const action = G.think(w, id, p, memory[id], dt);
+        if (m.bot || policy === 'pilot' || policy === 'paced') {
+          // Sample the first seat at 10 Hz. Held controls persist, taps fire once.
+          const stride = !m.bot && policy === 'paced' ? 6 : 1;
+          const action = frame % stride === 0
+            ? G.think(w, id, p, memory[id], dt * stride)
+            : { inp: { ...memory[id].held, j: 0 }, use: p.use, out: [] };
+          if (stride > 1) memory[id].held = action.inp;
           inp = action.inp;
           p.use = action.use;
           for (const a of action.out) G.act(w, id, [0, ...a]);
@@ -63,7 +68,7 @@ if (require.main === module) {
   assert.ok(Number.isSafeInteger(first) && first >= 0);
   const policies = process.argv[5] ? [process.argv[5]] : ['idle', 'single', 'direct'];
   for (const policy of policies) {
-    assert.ok(['pilot', 'idle', 'single', 'direct'].includes(policy));
+    assert.ok(['pilot', 'paced', 'idle', 'single', 'direct'].includes(policy));
     const runs = Array.from({length: count}, (_, i) => fly(first + i, bots, policy, level));
     const scores = runs.map(r => r.score);
     console.log({ policy, first, count, bots, level, meanMetres: runs.reduce((sum,r) => sum+r.metres, 0) / count,

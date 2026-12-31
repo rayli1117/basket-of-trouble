@@ -134,6 +134,13 @@ function knock(W, id, vx, vy, drop) {
 const crew = W => Math.max(1, Object.keys(W.P).length);
 const goals = W => { const n = crew(W); return [0, Math.round(3 + n * 1.5), Math.round(6 + n * 2.5)]; };
 const dist = W => Math.max(0, Math.floor(W.b.x / 20)), total = W => LEVELS[W.lv].len * C.SEG / 20;
+// A lone pilot cannot tend the burner from the repair perch. A hand pump
+// restores some lost lift per unit of stitching, never enough to climb.
+function soloPump(W) {
+  if (!W.lv || crew(W) !== 1) return null;
+  const [pilot] = Object.values(W.P);
+  return pilot?.bot ? null : pilot;
+}
 const perchHole = (W, x, y) => W.holes.find(h => Math.abs(y + 128) < 14 && Math.sign(h.x) === Math.sign(x) && Math.abs(x) > 60);
 
 // One shared ordering for the interaction prompt, host and bot assignments.
@@ -151,7 +158,7 @@ function context(W, id, x, y) {
     const q = hangingCrew(W).find(q => Math.sign(W.P[q].hx) === Math.sign(x));
     if (q) return { k: 'pull', q, t: '拉' + W.P[q].n + '上嚟' };
   }
-  if (perchHole(W, x, y)) return { k: 'patch', hold: 1, t: '㩒住補窿' };
+  if (perchHole(W, x, y)) return { k: 'patch', hold: 1, t: soloPump(W) ? '㩒住補窿減慢下墜' : '㩒住補窿' };
   if (Math.abs(x) < 44 && y > -40) {
     if (m.carry === 'coal' && W.fuel < 84) return { k: 'load', t: '入煤' };
     return W.fuel > 0 ? { k: 'burn', hold: 1, t: '㩒住噴火升高' } : { k: 'no', t: '冇煤喇！' };
@@ -231,6 +238,9 @@ function routeBrief(W) {
   if (LEVELS[W.lv].rock && t >= firstRock - LESSON.rockWarning && t < firstRock) return BRIEF.rock;
   if (W.holes.length) {
     const side = W.holes[0].x < 0 ? '左' : '右';
+    const pilot = soloPump(W);
+    if (pilot) return [side + '邊漏氣 · 補窿減慢下墜', pilot.carry === 'goat'
+      ? '先放低山羊，先至跳得高' : '㩒住跳上' + side + '板，再㩒住補窿'];
     return [side + '邊漏氣', '跳上' + side + '邊木板，㩒住補窿'];
   }
   const job = routeJob(W, W.routeIndex);
@@ -294,7 +304,20 @@ function stepWorld(W, pos, dt) {
     const c = context(W, q, p.x, p.y);
     if (!c || !c.hold) continue;
     if (!m.bot) coverFreight(W, m);
-    if (c.k === 'burn') { burn = 1; m.s[0] += dt; } else if (c.k === 'vent') vent = 1; else if (c.k === 'patch') { const h = perchHole(W, p.x, p.y); if (h && (h.p -= dt / 1.1) <= 0) { W.holes.splice(W.holes.indexOf(h), 1); ev(W, 'patched', h.x, -230); } } }
+    if (c.k === 'burn') { burn = 1; m.s[0] += dt; }
+    else if (c.k === 'vent') vent = 1;
+    else if (c.k === 'patch') {
+      const h = perchHole(W, p.x, p.y);
+      if (soloPump(W) && W.heat < 46) {
+        const work = Math.min(dt, h.p * 1.1);
+        W.heat = Math.min(46, W.heat + work * 14);
+      }
+      if ((h.p -= dt / 1.1) <= 0) {
+        W.holes.splice(W.holes.indexOf(h), 1);
+        ev(W, 'patched', h.x, -230);
+      }
+    }
+  }
   if (burn && !W.blast) ev(W, 'burn'); if (vent && !W.vent) ev(W, 'vent', ST.vent, -60); W.blast = burn; W.vent = vent;
   /* lift */
   const cargo = W.items.reduce((s, o) => s + WT[o.k], 0) + ids.reduce((s, q) => s + (WT[W.P[q].carry] || 0), 0), neutral = 46 + cargo * .12;
