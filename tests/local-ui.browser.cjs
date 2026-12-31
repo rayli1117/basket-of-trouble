@@ -71,33 +71,72 @@ const assert = require('node:assert/strict');
           w.tilt = .225;
           const v = G.seg(w,1).village;
           s.b = w.b = {x:v.x-222, y:-1462, vx:0, vy:0};
-          const hanging = s.players.find(q => q.m.localSeat === 1);
-          Object.assign(hanging.m, {hang:7.5, hx:232});
-          Object.assign(hanging.p, {hang:true, x:232});
-          s.players.find(q => q.p === s.me).m.carry = 'box';
-          s.aim = {throw:1, x:180, y:-44, vx:540, vy:-150};
           const canvas = document.querySelector('canvas'), g = canvas.getContext('2d');
           const ratio = canvas.clientHeight / canvas.height;
           const top = document.querySelector('#seatCues').getBoundingClientRect().top;
-          const marks = {};
-          const fill = g.fillText;
+          const {fillText, ellipse, arc} = g;
+          const cases = [];
+          let marks, ring, paths;
+          function mark(name,x,y,half,height) {
+            const t = g.getTransform(), pos = t.transformPoint(new DOMPoint(x,y));
+            const scale = Math.hypot(t.c,t.d) * ratio;
+            marks.push({name,x:pos.x*ratio,y:pos.y*ratio,half:half*scale,height:height*scale});
+          }
           g.fillText = function(text,x,y,...args) {
             if (/村莊喺下面|秒爬返|^掟得！$|^\+3$/.test(text)) {
-              const t = this.getTransform(), pos = t.transformPoint(new DOMPoint(x,y));
-              const size = Math.hypot(t.c,t.d);
-              marks[text] = (pos.y + size * (text === '+3' ? 32 : 20)) * ratio;
+              if (text === '+3') mark(text,x-16,y,55,32);
+              else mark(text,x,y,this.measureText(text).width/2+6,20);
             }
-            return fill.call(this,text,x,y,...args);
+            return fillText.call(this,text,x,y,...args);
+          };
+          // Count the distinct trajectory colours actually drawn by the four seats.
+          g.arc = function(x,y,r,...args) {
+            if (r === 5 && R.COL.includes(this.fillStyle)) paths.add(this.fillStyle);
+            return arc.call(this,x,y,r,...args);
+          };
+          g.ellipse = function(x,y,rx,ry,...args) {
+            if (rx === 23 && ry === 23) mark('signal',x,y,26,26);
+            if (rx === 34 && ry === 11) ring = x;
+            return ellipse.call(this,x,y,rx,ry,...args);
           };
           try {
-            R.event([1,'deliver',222,0,3]);
-            frame(s);
-          } finally { delete g.fillText; R.clear(); }
-          return {top,marks};
+            // P1 is the primary thrower. Exercise all four trajectories, then
+            // replace players with falls on the right and left rails in turn.
+            for (const count of [1,2,3,0,4]) {
+              const state = structuredClone(s);
+              for (const cue of state.cues) {
+                const q = state.players.find(q => q.m === cue.m);
+                const hang = count === 4 || (cue.seat > 0 && cue.seat <= count);
+                const side = cue.seat === 2 ? -1 : 1;
+                Object.assign(q.m,{hang:hang ? 7.5 : 0,hx:side*232,carry:hang ? '' : 'box'});
+                q.p.hang = hang;
+                q.p.x = hang ? q.m.hx : [60,-60,130,-120][cue.seat];
+                cue.aim = hang ? null : {throw:1,x:q.p.x,y:-44,vx:512,vy:-384};
+                if (!cue.seat) state.aim = cue.aim;
+              }
+              paths = new Set();
+              marks = [];
+              ring = null;
+              R.event([1,'deliver',222,0,3]);
+              frame(state);
+              cases.push({count,marks,ring,paths:paths.size});
+            }
+          } finally { delete g.fillText; delete g.ellipse; delete g.arc; R.clear(); }
+          return {top,cases,expected:G.landing(w,60,-44,512,-384).x};
         });
-        const info = JSON.stringify({width,height,reducedMotion,...result});
-        assert.equal(Object.keys(result.marks).length, 4, info);
-        assert.ok(Object.values(result.marks).every(bottom => bottom <= result.top - 8), info);
+        for (const {count,marks,ring,paths} of result.cases) {
+          const info = JSON.stringify({width,height,reducedMotion,count,marks,ring});
+          assert.equal(paths,4-count,info);
+          assert.equal(marks.filter(m => m.name.includes('秒爬返')).length,count,info);
+          assert.equal(marks.filter(m => m.name === 'signal').length,1 + Math.min(count,2),info);
+          assert.ok(marks.some(m => m.name === '+3') && marks.some(m => m.name.includes('村莊')),info);
+          assert.ok(marks.every(m => m.y+m.height <= result.top-8),info);
+          const aim = marks.find(m => m.name === '掟得！');
+          assert.equal(!!aim,count < 4,info);
+          assert.equal(ring,count < 4 ? result.expected : null,info);
+          if (aim) assert.ok(marks.every(m => m === aim ||
+            Math.abs(aim.x-m.x) >= aim.half+m.half || Math.abs(aim.y-m.y) >= aim.height+m.height), info);
+        }
       }
     }
     await p.emulateMedia({reducedMotion:'no-preference'});

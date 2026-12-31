@@ -54,11 +54,15 @@ function deliveryMark(b, B, place) {
 }
 
 // One marker per rail even if multiple teammates are waiting on the same side.
-function railSignals(crew, tilt) {
+function railSignals(crew, tilt, reserved) {
   for (const side of [-1, 1]) {
     const danger = crew.some(q => q.m.hang && Math.sign(q.m.hx) === side);
     if (!danger && rescued?.side !== side) continue;
     const x = side * (C.HB + 77);
+    // Reserve the rotated centre in upright basket coordinates, including
+    // the pulse of a successful rescue.
+    const y = x * Math.sin(tilt) - 30 * Math.cos(tilt);
+    reserved.push({x:x * Math.cos(tilt) + 30 * Math.sin(tilt), half:31, top:y-31, bottom:y+31});
     g.save();
     g.translate(x, -30);
     g.rotate(-tilt);
@@ -96,6 +100,17 @@ function pop(text, color = '#fff') {
 function event(e) {
   const [, k, x, y, a] = e; Sfx.play(k);
   if (k === 'go') resetEffects();
+  else if (k === 'deflect') {
+    Sfx.play('patched');
+    burst(x, y, 16, ['#ffae45', '#fff'], 200, 70);
+    pop('打碎咗！', '#ffdc71');
+  }
+  else if (k === 'pump' || k === 'relay') {
+    const pump = k === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
+    Sfx.play('patched');
+    burst(x, y, 22, [color, '#fff'], 210, 150);
+    pop(pump ? (a ? '風車泵 +' + a + ' 燃料' : '燃料已滿！') : '防雷罩開咗！', color);
+  }
   else if (k === 'load') { burst(x, y, 14, ['#ff9d2e', '#ffd84a', '#3a2c40'], 170, 180); pop('+' + C.COAL + ' 燃料', '#ffd84a'); }
   else if (k === 'dunk') { burst(x, y, 26, ['#ff9d2e', '#ffd84a', '#fff'], 260, 200); pop('遠射入爐！', '#9dffcf'); }
   else if (k === 'catch') pop('接到！', '#a8ecff');
@@ -238,7 +253,7 @@ function basketFront(W) {
   const cr = clamp((70 - W.hp) / 70, 0, 1); if (cr > 0) { g.lineWidth = 4; g.strokeStyle = INK; for (let i = 0; i < Math.ceil(cr * 6); i++) { const x = -190 + i * 74; g.beginPath(); g.moveTo(x, 2); g.lineTo(x + 9, 14); g.lineTo(x - 3, 22); g.lineTo(x + 8, 37); g.stroke(); } }
 }
 /* Draw the local badge first so a passing crewmate never displaces it. */
-function labels(s, timerLimit) {
+function labels(s, timerLimit, reserved) {
   const taken = [];
   const hanging = [0, 0];
   const crew = s.players.filter(q => q.m.n).sort((a, b) => Number(b.p === s.me) - Number(a.p === s.me));
@@ -260,7 +275,9 @@ function labels(s, timerLimit) {
     let y = head;
     const overlaps = r => Math.abs(x - r.x) < (w + r.w) / 2 + 6 && y + 20 > r.top && y - (call ? 58 : 20) < r.bottom;
     while (taken.some(overlaps)) y -= 40;
-    taken.push({x, w, top: y - (call ? 58 : 20), bottom: y + 20});
+    const rect = {x, w, top: y - (call ? 58 : 20), bottom: y + 20};
+    taken.push(rect);
+    if (p.hang) reserved.push({...rect, half:w / 2});
     if (mine && !p.hang) {
       P(() => { g.moveTo(x - 10, y + 15); g.lineTo(x + 10, y + 15); g.lineTo(x, y + 26); g.closePath(); });
       shape(col, 4);
@@ -372,20 +389,29 @@ function frame(s) {
   for (const o of W.items) thing(o.k, o.x + (o.ex || 0), o.y + (o.ey || 0), o.y < -8 ? tm * 5 : 0, (o.k === 'goat' && o.vx < 0) ? 1 : 1);
   for (const q of s.players) if (q.p !== s.me) player(q.p, q.m, W.tilt); const mq = s.players.find(q => q.p === s.me); if (mq) player(mq.p, mq.m, W.tilt);
   basketFront(W);
+  if (W.ph === 'play' && W.job?.kind === 'pump') {
+    for (const side of [-1, 1]) {
+      const value = side < 0 ? W.job.a : W.job.b, x = side < 0 ? -218 : 130;
+      box(x, 2, 88, 14, 6, '#ffcf33', 3);
+      if (value > 0) box(x, 2, 88 * value, 14, 6, '#19d596', 0);
+      txt(value >= 1 ? '✓' : '▼', x + 44, 32, 20, value >= 1 ? '#91ffcf' : '#ffcf33');
+    }
+  }
   for (const h of W.hooks) { const o = s.players.find(q => q.id === h.by); if (!o) continue; const m = o.p, ax = m.x + m.f * 14, ay = m.y - 36; g.lineWidth = 6; g.strokeStyle = INK; g.beginPath(); g.moveTo(ax, ay); g.lineTo(h.x, h.y); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff1d2'; g.stroke(); if (h.c) thing(h.c, h.x, h.y + 16); g.save(); g.translate(h.x, h.y); g.rotate(Math.atan2(h.uy, h.ux)); g.lineWidth = 10; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, 11, -1.9, 1.9); g.stroke(); g.lineWidth = 4.5; g.strokeStyle = '#dfe6f2'; g.stroke(); g.restore(); }
   for (const d of W.birds) gull({ ...d, lx: d.lx + (d.ex || 0), ly: d.ly + (d.ey || 0) });
   if (s.cues) SeatUI.trajectories(g, s.cues, W.tilt, guideBottom - b.y - 61);
   else if (s.aim) { const a = s.aim; g.lineWidth = 3; if (a.throw) { let { x, y, vx, vy } = a; for (let i = 0; i < 16; i++) { for (let q = 0; q < 3; q++) { vy += 1300 / 60; x += vx / 60; y += vy / 60; } g.globalAlpha = 1 - i / 18; ell(x, y, 6 - i * .2, 6 - i * .2, '#fff', 2.5); } } else { for (let i = 1; i < 12; i++) { g.globalAlpha = .75 - i * .045; ell(a.x + a.vx * i * 46, a.y + a.vy * i * 46, 4, 4, '#fff', 2); } if (a.lock) { g.globalAlpha = 1; g.lineWidth = 4; g.strokeStyle = '#ffcf33'; g.beginPath(); g.arc(a.x + a.lx, a.y + a.ly, 40 + Math.sin(tm * 8) * 4, 0, 7); g.stroke(); } } g.globalAlpha = 1; }
   if (!quiet && parts.length < 360 && Math.random() < dt * (W.blast ? 0 : 5) && W.fuel > 0) parts.push({ x: 0, y: -84, vx: 0, vy: -90, g: -10, r: 6, c: 'rgba(255,255,255,.5)', t: .7, l: .7 }); if (W.vent && !quiet && parts.length < 360) parts.push({ x: (Math.random() - .5) * 80, y: -534, vx: (Math.random() - .5) * 200, vy: -240, g: 0, r: 13, c: 'rgba(255,255,255,.7)', t: .5, l: .5 });
   parts = parts.filter(p => { p.t -= dt; if (p.t <= 0) return false; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = clamp(p.t / p.l * 1.6, 0, 1); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); return true; }); g.globalAlpha = 1;
-  if (W.ph === 'play') railSignals(s.players, W.tilt);
+  const reserved = [];
+  if (W.ph === 'play') railSignals(s.players, W.tilt, reserved);
   // Highest point of a rising receipt is baseline - 174. Allow for the badge.
-  labels(s, s.cues ? Math.min(55, guideBottom - b.y - 202) : 55);
+  labels(s, s.cues ? Math.min(55, guideBottom - b.y - 202) : 55, reserved);
   g.rotate(-W.tilt);
   pops = pops.filter(p => (p.life -= dt) > 0);
   if (s.ctx && !s.cues) { const p = s.me, no = s.ctx.k === 'no', t = (no || s.touch ? '' : s.pad ? 'X  ' : 'F  ') + s.ctx.t; g.font = `22px ${FONT}`; const w = g.measureText(t).width + 30, x = p.x * Math.cos(W.tilt) - p.y * Math.sin(W.tilt), y = 72; box(x - w / 2, y, w, 40, 11, no ? '#6b6078' : INK, 4, no ? '#b0a6bc' : '#ffcf33'); txt(t, x, y + 21, 22, no ? '#eee' : '#ffe9a0', 'center', null); }
   if (hatch > 0) { for (const [w, q] of [[18, 'rgba(170,190,255,.7)'], [7, '#fff']]) { g.lineWidth = w; g.strokeStyle = q; g.beginPath(); let x = 60, y = -640; g.moveTo(x, y); for (let i = 0; i < 8; i++) g.lineTo(x = (rnd(i, Math.floor(tm * 30), 1, 2) - .5) * 160 * (1 - i / 9), y += 76); g.stroke(); } }
-  g.restore(); if (W.ph === 'play') guide(W, s, L, R, guideBottom, villages); g.restore();
+  g.restore(); if (W.ph === 'play') guide(W, s, L, R, guideBottom, villages, reserved); g.restore();
   if (flash > 0) { g.fillStyle = `rgba(240,240,255,${flash * 2})`; g.fillRect(0, 0, view.w, view.h); }
   if (W.ph === 'play') hud(W, hint);
 }
@@ -396,7 +422,7 @@ function villageBars(villages, y) {
     thing('box', v.x, y, 0, .9);
   }
 }
-function guide(W, s, L, R, B, villages) {
+function guide(W, s, L, R, B, villages, reserved) {
   const y = B - 96;
   const a = s.aim;
   const landing = a?.throw && s.players.some(q => q.p === s.me && (q.m.carry === 'box' || q.m.carry === 'goat'))
@@ -406,16 +432,15 @@ function guide(W, s, L, R, B, villages) {
   const occupied = [];
   // In short windows the text row can reach the tilted basket and rail signals.
   if (s.cues && y - 36 < s.b.y + 125) occupied.push({ x: s.b.x, half: C.HB + 110 });
-  if (landing) occupied.push({ x: landing.x, half: 60 });
-  function place(preferred, half) {
+  function place(preferred, half, obstacles = occupied) {
     const left = L + half + 5, right = R - half - 5;
     const x = clamp(preferred, left, right);
     const fits = at => at >= left && at <= right &&
-      occupied.every(r => Math.abs(at - r.x) >= half + r.half + 6);
+      obstacles.every(r => Math.abs(at - r.x) >= half + r.half + 6);
     let best = x;
     if (!fits(x)) {
       let distance = Infinity;
-      for (const r of occupied) for (const side of [-1, 1]) {
+      for (const r of obstacles) for (const side of [-1, 1]) {
         const at = r.x + side * (half + r.half + 8);
         if (fits(at) && Math.abs(at - x) < distance) { best = at; distance = Math.abs(at - x); }
       }
@@ -423,22 +448,71 @@ function guide(W, s, L, R, B, villages) {
     occupied.push({ x: best, half });
     return best;
   }
+  // Keep the simulation's ring and trajectory fixed. Only slide the caption
+  // if a rail or badge crosses its row, then reserve it for the lower priorities.
+  let ringY, captionX, captionY;
+  if (landing) {
+    ringY = Math.min(-G.ground(W, landing.x), y + 14);
+    captionY = ringY - (landing.ok ? 72 : 34);
+    const row = captionY - s.b.y;
+    const blockers = reserved.filter(r => row + 26 > r.top && row - 26 < r.bottom)
+      .map(r => ({x:s.b.x + r.x, half:r.half}));
+    captionX = place(landing.x, 60, blockers);
+    if (captionX !== landing.x) occupied.push({x:landing.x, half:40});
+  }
   deliveryMark(s.b, B, place);
   if (!s.cues) villageBars(villages, y + 14);
   for (const v of villages) {
     txt('▼ 村莊喺下面 ▼', place(v.x, 105), y - 36, 24, '#ffe9f0');
   }
   if (landing) {
-    const Y = Math.min(-G.ground(W, landing.x), y + 14), c = landing.ok ? '#7ddc5a' : '#ffffff';
-    ell(landing.x, Y, 34, 11, null, 9);
-    ell(landing.x, Y, 34, 11, null, 5, c);
-    txt(landing.ok ? '掟得！' : '▼', landing.x, Y - (landing.ok ? 72 : 34), landing.ok ? 30 : 24, c);
+    const c = landing.ok ? '#7ddc5a' : '#ffffff';
+    ell(landing.x, ringY, 34, 11, null, 9);
+    ell(landing.x, ringY, 34, 11, null, 5, c);
+    txt(landing.ok ? '掟得！' : '▼', captionX, captionY, landing.ok ? 30 : 24, c);
   }
 }
 let lowT = 0;
 function bar(x, y, w, v, col, label) { box(x, y, w, 28, 9, INK, 0); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + 5, y + 5, w - 10, 18); g.fillStyle = col; g.fillRect(x + 5, y + 5, (w - 10) * clamp(v, 0, 1), 18); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x + 5, y + 5, (w - 10) * clamp(v, 0, 1), 5); txt(label, x + 12, y + 15, 18, '#fff', 'left', INK, 5); }
 function hud(W, hint) {
   const w = view.w, k = 1, L = LEVELS[W.lv], gl = G.goals(W), endless = L.len > 1e5, t = W.T - W.t0; g.save(); if (view.css < .55) { const z = .55 / view.css; g.scale(z, z); hudIn(W, hint, view.w / z, view.h / z, L, gl, endless, t); } else hudIn(W, hint, view.w, view.h, L, gl, endless, t); g.restore();
+}
+// The two lanes show either parallel deck switches or a sequential relay.
+function routeHud(W, slim, w) {
+  const job = W.job;
+  const brief = G.routeBrief(W);
+  if (!job && !W.shield && !brief) return 0;
+  g.save();
+  g.translate(20, slim ? 350 : 154);
+  const size = clamp((w - 216) / 336, .55, 1);
+  g.scale(size, size);
+  if (brief) {
+    const y = job ? 106 : W.shield ? 48 : 0;
+    box(0, y, 336, 76, 14, 'rgba(43,27,51,.92)', 0);
+    txt(brief[0], 14, y + 21, 23, '#ffcf33', 'left', null);
+    txt(brief[1], 14, y + 53, 23, '#fff', 'left', null);
+  }
+  if (!job && W.shield) {
+    box(0, 0, 206, 40, 12, INK, 0);
+    txt('防雷罩  ' + Math.ceil(W.shield) + ' 秒', 103, 21, 24, '#a6f6ff', 'center', null);
+  } else if (job) {
+    const pump = job.kind === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
+    let label = pump ? '踩兩邊地板補煤' : '接力開防雷罩';
+    if (!pump && job.a === 1 && W.blast) label = '鬆開爐火再放氣';
+    if (!pump && job.a < 1 && W.vent) label = '停放氣，先噴火';
+    box(0, 0, 336, 98, 14, 'rgba(43,27,51,.94)', 0);
+    txt(label, 12, 23, 25, color, 'left', null);
+    txt(Math.ceil(job.left) + ' 秒', 322, 23, 23, job.left < 4 ? '#ff9581' : '#fff', 'right', null);
+    const lane = (x, value, title, locked) => {
+      box(x, 45, 150, 41, 8, locked ? '#574b66' : '#60466d', 0);
+      if (value > 0) box(x, 45, 150 * value, 41, 8, '#158366', 0);
+      txt(value >= 1 ? '完成 ✓' : title, x + 75, 66, 23, locked ? '#ded5e4' : '#fff');
+    };
+    lane(12, job.a, pump ? '◀ 左邊' : '① 中間噴火', false);
+    lane(174, job.b, pump ? '右邊 ▶' : '② 左邊放氣', !pump && job.a < 1);
+  }
+  g.restore();
+  return size * ((job ? 108 : W.shield ? 50 : 0) + (brief ? 86 : 0));
 }
 function hudIn(W, hint, w, h, L, gl, endless, t) {
   const low = W.fuel < 25; bar(20, 18, 250, W.hp / 100, W.hp < 35 ? '#ff4b3a' : '#7ddc5a', '個籃 ' + Math.ceil(W.hp)); bar(20, 54, 250, W.fuel / 100, low && (quiet || Math.sin(tm * 6) > 0) ? '#ff4b3a' : '#ffb52e', '燃料 ' + Math.ceil(W.fuel));
@@ -447,6 +521,7 @@ function hudIn(W, hint, w, h, L, gl, endless, t) {
   const slim = w < 900; if (slim) { g.save(); g.translate(-40, 150); } const rw = slim ? 330 : Math.min(520, w * .36), rx = slim ? 60 : (w - rw) / 2, tot = endless ? 0 : L.len * C.SEG; box(rx, 22, rw, 16, 8, INK, 0);
   if (!endless) { const f = clamp(W.b.x / tot, 0, 1), q = clamp(W.storm / tot, 0, 1); box(rx + 3, 25, Math.max(8, (rw - 6) * f), 10, 5, '#ffcf33', 0); box(rx + 3, 25, Math.max(6, (rw - 6) * q), 10, 5, '#8a5fc0', 0); for (let i = 1; i < L.len; i++) if (G.seg(W, i).village) { const x = rx + 3 + (rw - 6) * G.seg(W, i).village.x / tot; g.fillStyle = '#ff6fae'; g.fillRect(x - 2, 20, 4, 20); } mini(rx + 3 + (rw - 6) * f, 36); txt('終點', rx + rw + 34, 30, 20); }
   const lead = W.b.x - W.storm - 230; txt(endless ? G.dist(W) + ' 米' : lead < 700 ? '風暴就喺後面！' : L.n, w / 2, 72, endless ? 38 : 24, lead < 700 ? '#ffb0ff' : '#fff'); if (endless && lead < 700) txt('風暴就喺後面！', w / 2, 112, 24, '#ffb0ff'); if (slim) g.restore();
+  const routeHeight = routeHud(W, slim, w);
   /* wind table: every altitude, now and next */
   const gx = w - 164, gy = Math.max(112, 62 / Math.max(view.css, .55) + 38), bh = 52, sg = Math.floor(W.b.x / C.SEG), A = G.seg(W, sg).wind, N = G.seg(W, sg + 1), a = clamp(-W.b.y / C.BAND, 0, 5); box(gx - 12, gy - 34, 160, bh * 5 + 46, 12, 'rgba(43,27,51,.86)', 0); txt('而家', gx + 38, gy - 16, 17, '#fff', 'center', null); txt('前面', gx + 104, gy - 16, 17, '#fff', 'center', null);
   for (let i = 0; i < 5; i++) { const y = gy + (4 - i) * bh; for (const [v, x, seg] of [[A[i], gx + 6, G.seg(W, sg)], [N.wind[i], gx + 74, N]]) { const cl = seg.cloud && seg.cloud.b === i, pk = seg.peak && seg.peak.h > i * C.BAND + 90; box(x, y + 3, 62, bh - 6, 7, v < 0 ? '#c23a56' : v >= 175 ? '#2f9e6e' : v >= 100 ? '#47739e' : '#5d5673', 0); const n = v < 0 ? 1 : v >= 175 ? 3 : v >= 100 ? 2 : 1, d = v < 0 ? -1 : 1; g.fillStyle = '#fff'; for (let j = 0; j < n; j++) { const cx = x + 31 + (j - (n - 1) / 2) * 16, cy = y + (cl || pk ? 17 : bh / 2); g.beginPath(); g.moveTo(cx + d * 8, cy); g.lineTo(cx - d * 6, cy - 8); g.lineTo(cx - d * 6, cy + 8); g.fill(); } if (cl) txt('雷雲', x + 31, y + 37, 15, '#ffe14a', 'center', null); else if (pk) txt('有山', x + 31, y + 37, 15, '#ffd9b0', 'center', null); } }
@@ -465,7 +540,7 @@ function hudIn(W, hint, w, h, L, gl, endless, t) {
   pops.forEach((p, i) => {
     g.globalAlpha = Math.min(1, p.life * 3);
     const text = p.text + (p.count > 1 ? ' ×' + p.count : '');
-    const y = (slim ? 370 : 170) + i * 37;
+    const y = (slim ? 370 : 170) + i * 37 + routeHeight;
     txt(text, 24, y, 25, p.color, 'left');
   });
   g.globalAlpha = 1;
