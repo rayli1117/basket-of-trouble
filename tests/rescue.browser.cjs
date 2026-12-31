@@ -36,13 +36,7 @@ async function jumpOff(page) {
     await host.waitForFunction(() => !DEBUG.body.hang && DEBUG.W.P['bot-阿笠'].s[3] === 1);
     console.log('Solo perch rescue passed');
 
-    const peerPort = Number(process.env.PEER_PORT);
-    if (peerPort) {
-      await context.addInitScript(port => {
-        window.PEER_OPTIONS = {host: '127.0.0.1', port, path: '/basket', secure: false, config: {iceServers: []}};
-      }, peerPort);
-    }
-    const roomUrl = peerPort ? url : url + '?net=local';
+    const roomUrl = await require('./room-url.cjs')(context, url);
     await host.goto(roomUrl, {waitUntil: 'domcontentloaded'});
     await host.click('#make');
     await host.waitForSelector('#code');
