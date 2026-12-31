@@ -58,6 +58,18 @@ test('scraping overrides the timed hook lesson and hangs show a usable call', ()
   assert.match(read(260, true), /救命/);
 });
 
+test('controller prompts follow P1, then return to keyboard', () => {
+  const {state, read, m} = game();
+  state.pad = true;
+  assert.match(read(0), /㩒住 X/);
+  assert.match(read(60), /左搖桿/);
+  m.hang = 2;
+  assert.match(read(0), /RT/);
+  m.hang = 0;
+  state.pad = false;
+  assert.match(read(0), /㩒住 F/);
+});
+
 test('out of fuel above the wind table teaches venting, stopping and hooking in order', () => {
   const {W, state, read} = game();
   W.items = [];
@@ -142,4 +154,20 @@ test('prefer the nearer coal, leave a blocked stove and step down from a perch',
   assert.match(read(-44),/撳 F 執煤/);
   Object.assign(state.me,{on:'p',y:-128});
   assert.match(read(-140),/按 S 落籃底執煤/);
+});
+
+test('out-of-fuel perch directions follow the active drop control for coal and venting', () => {
+  const {W,state,read} = game();
+  Object.assign(state.me,{on:'p',y:-128});
+  W.fuel = 0;
+  W.heat = 85;
+  W.b.y = -2000;
+  const items = W.items;
+  for (const [pad,touch,key] of [[true,false,'按 Y'],[false,false,'按 S'],[false,true,'撳「落」']]) {
+    Object.assign(state,{pad,touch});
+    W.items = items;
+    assert.equal(read(-140),'冇燃料！' + key + ' 落籃底執煤');
+    W.items = [];
+    assert.equal(read(-140),key + ' 落籃底，去左邊放氣');
+  }
 });

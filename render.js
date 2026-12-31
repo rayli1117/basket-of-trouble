@@ -54,11 +54,15 @@ function deliveryMark(b, B, place) {
 }
 
 // One marker per rail even if multiple teammates are waiting on the same side.
-function railSignals(crew, tilt) {
+function railSignals(crew, tilt, reserved) {
   for (const side of [-1, 1]) {
     const danger = crew.some(q => q.m.hang && Math.sign(q.m.hx) === side);
     if (!danger && rescued?.side !== side) continue;
     const x = side * (C.HB + 77);
+    // Reserve the rotated centre in upright basket coordinates, including
+    // the pulse of a successful rescue.
+    const y = x * Math.sin(tilt) - 30 * Math.cos(tilt);
+    reserved.push({x:x * Math.cos(tilt) + 30 * Math.sin(tilt), half:31, top:y-31, bottom:y+31});
     g.save();
     g.translate(x, -30);
     g.rotate(-tilt);
@@ -249,7 +253,7 @@ function basketFront(W) {
   const cr = clamp((70 - W.hp) / 70, 0, 1); if (cr > 0) { g.lineWidth = 4; g.strokeStyle = INK; for (let i = 0; i < Math.ceil(cr * 6); i++) { const x = -190 + i * 74; g.beginPath(); g.moveTo(x, 2); g.lineTo(x + 9, 14); g.lineTo(x - 3, 22); g.lineTo(x + 8, 37); g.stroke(); } }
 }
 /* Draw the local badge first so a passing crewmate never displaces it. */
-function labels(s) {
+function labels(s, timerLimit, reserved) {
   const taken = [];
   const hanging = [0, 0];
   const crew = s.players.filter(q => q.m.n).sort((a, b) => Number(b.p === s.me) - Number(a.p === s.me));
@@ -259,7 +263,7 @@ function labels(s) {
     // down into the village guide, or across a rail signal or pull prompt.
     const side = Math.sign(m.hx || p.x);
     const x = p.hang ? side * (C.HB + 208) : p.x;
-    const railY = Math.min(55, side * C.HB * Math.sin(s.W.tilt) + 48);
+    const railY = Math.min(timerLimit, side * C.HB * Math.sin(s.W.tilt) + 48);
     const head = p.hang ? railY - 40 * hanging[side > 0 ? 1 : 0]++ : p.y - (m.carry ? 130 : 90);
     const timer = p.hang && m.hang > 0 ? ' · ' + Math.ceil(m.hang) + '秒爬返' : '';
     const identity = m.localSeat ? m.n : 'P' + (m.slot + 1) + (mine ? ' 你' : timer ? '' : ' ' + Array.from(m.n).slice(0, 6).join(''));
@@ -271,7 +275,9 @@ function labels(s) {
     let y = head;
     const overlaps = r => Math.abs(x - r.x) < (w + r.w) / 2 + 6 && y + 20 > r.top && y - (call ? 58 : 20) < r.bottom;
     while (taken.some(overlaps)) y -= 40;
-    taken.push({x, w, top: y - (call ? 58 : 20), bottom: y + 20});
+    const rect = {x, w, top: y - (call ? 58 : 20), bottom: y + 20};
+    taken.push(rect);
+    if (p.hang) reserved.push({...rect, half:w / 2});
     if (mine && !p.hang) {
       P(() => { g.moveTo(x - 10, y + 15); g.lineTo(x + 10, y + 15); g.lineTo(x, y + 26); g.closePath(); });
       shape(col, 4);
@@ -360,6 +366,20 @@ function frame(s) {
   for (const o of W.rocks) { const y = o.y + (o.ey || 0); if (y < T) txt('▼', o.x, T + 60, 44, '#ff8a5a'); else { for (let i = 1; i < 5; i++) ell(o.x + Math.sin(tm * 20 + i) * 4, y - i * 26, 22 - i * 4, 22 - i * 4, i % 2 ? '#ffb52e' : '#ff6a2e', 0); ell(o.x, y, 25, 23, '#5a3050', 5); ell(o.x - 6, y - 5, 7, 5, '#ff7a3c', 0); } }
   // Keep the crew readable even after the storm catches up.
   g.save(); g.translate(L, T); storm(W, k); g.restore();
+  // Only lift the HUD. Leave the camera, world bounds and input transform alone.
+  // The guide bar ends 61 units above its baseline. Keep another 8 CSS px
+  // clear of the actual cards, including when they wrap or the camera shakes.
+  const guideBottom = s.cues
+    ? Math.min(B, T + (SeatUI.top() - 8) / view.css - shake / 2 + 61) : B;
+  // A raised village bar goes behind hanging crew, never over their faces.
+  const villages = [];
+  if (W.ph === 'play' && guideBottom <= -40) {
+    for (let q = Math.floor(L / C.SEG); q <= Math.floor(R / C.SEG); q++) {
+      const v = G.seg(W, q).village;
+      if (v && v.x + v.w >= L && v.x - v.w <= R) villages.push(v);
+    }
+    if (s.cues) villageBars(villages, guideBottom - 82);
+  }
   g.save(); g.translate(b.x, b.y); g.rotate(W.tilt); envelope(W); basketBack(W);
   const hint = W.ph === 'play' ? flightHint(W, s, tm < scrapeUntil && W.b.vy >= -1) : '';
   if (hint.includes('中間個爐')) {
@@ -379,21 +399,30 @@ function frame(s) {
   }
   for (const h of W.hooks) { const o = s.players.find(q => q.id === h.by); if (!o) continue; const m = o.p, ax = m.x + m.f * 14, ay = m.y - 36; g.lineWidth = 6; g.strokeStyle = INK; g.beginPath(); g.moveTo(ax, ay); g.lineTo(h.x, h.y); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff1d2'; g.stroke(); if (h.c) thing(h.c, h.x, h.y + 16); g.save(); g.translate(h.x, h.y); g.rotate(Math.atan2(h.uy, h.ux)); g.lineWidth = 10; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, 11, -1.9, 1.9); g.stroke(); g.lineWidth = 4.5; g.strokeStyle = '#dfe6f2'; g.stroke(); g.restore(); }
   for (const d of W.birds) gull({ ...d, lx: d.lx + (d.ex || 0), ly: d.ly + (d.ey || 0) });
-  if (s.aim) { const a = s.aim; g.lineWidth = 3; if (a.throw) { let { x, y, vx, vy } = a; for (let i = 0; i < 16; i++) { for (let q = 0; q < 3; q++) { vy += 1300 / 60; x += vx / 60; y += vy / 60; } g.globalAlpha = 1 - i / 18; ell(x, y, 6 - i * .2, 6 - i * .2, '#fff', 2.5); } } else { for (let i = 1; i < 12; i++) { g.globalAlpha = .75 - i * .045; ell(a.x + a.vx * i * 46, a.y + a.vy * i * 46, 4, 4, '#fff', 2); } if (a.lock) { g.globalAlpha = 1; g.lineWidth = 4; g.strokeStyle = '#ffcf33'; g.beginPath(); g.arc(a.x + a.lx, a.y + a.ly, 40 + Math.sin(tm * 8) * 4, 0, 7); g.stroke(); } } g.globalAlpha = 1; }
+  if (s.cues) SeatUI.trajectories(g, s.cues, W.tilt, guideBottom - b.y - 61);
+  else if (s.aim) { const a = s.aim; g.lineWidth = 3; if (a.throw) { let { x, y, vx, vy } = a; for (let i = 0; i < 16; i++) { for (let q = 0; q < 3; q++) { vy += 1300 / 60; x += vx / 60; y += vy / 60; } g.globalAlpha = 1 - i / 18; ell(x, y, 6 - i * .2, 6 - i * .2, '#fff', 2.5); } } else { for (let i = 1; i < 12; i++) { g.globalAlpha = .75 - i * .045; ell(a.x + a.vx * i * 46, a.y + a.vy * i * 46, 4, 4, '#fff', 2); } if (a.lock) { g.globalAlpha = 1; g.lineWidth = 4; g.strokeStyle = '#ffcf33'; g.beginPath(); g.arc(a.x + a.lx, a.y + a.ly, 40 + Math.sin(tm * 8) * 4, 0, 7); g.stroke(); } } g.globalAlpha = 1; }
   if (!quiet && parts.length < 360 && Math.random() < dt * (W.blast ? 0 : 5) && W.fuel > 0) parts.push({ x: 0, y: -84, vx: 0, vy: -90, g: -10, r: 6, c: 'rgba(255,255,255,.5)', t: .7, l: .7 }); if (W.vent && !quiet && parts.length < 360) parts.push({ x: (Math.random() - .5) * 80, y: -534, vx: (Math.random() - .5) * 200, vy: -240, g: 0, r: 13, c: 'rgba(255,255,255,.7)', t: .5, l: .5 });
   parts = parts.filter(p => { p.t -= dt; if (p.t <= 0) return false; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = clamp(p.t / p.l * 1.6, 0, 1); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); return true; }); g.globalAlpha = 1;
-  if (W.ph === 'play') railSignals(s.players, W.tilt);
-  labels(s);
+  const reserved = [];
+  if (W.ph === 'play') railSignals(s.players, W.tilt, reserved);
+  // Highest point of a rising receipt is baseline - 174. Allow for the badge.
+  labels(s, s.cues ? Math.min(55, guideBottom - b.y - 202) : 55, reserved);
   g.rotate(-W.tilt);
   pops = pops.filter(p => (p.life -= dt) > 0);
-  if (s.ctx) { const p = s.me, no = s.ctx.k === 'no', t = (no || s.touch ? '' : 'F  ') + s.ctx.t; g.font = `22px ${FONT}`; const w = g.measureText(t).width + 30, x = p.x * Math.cos(W.tilt) - p.y * Math.sin(W.tilt), y = 72; box(x - w / 2, y, w, 40, 11, no ? '#6b6078' : INK, 4, no ? '#b0a6bc' : '#ffcf33'); txt(t, x, y + 21, 22, no ? '#eee' : '#ffe9a0', 'center', null); }
+  if (s.ctx && !s.cues) { const p = s.me, no = s.ctx.k === 'no', t = (no || s.touch ? '' : s.pad ? 'X  ' : 'F  ') + s.ctx.t; g.font = `22px ${FONT}`; const w = g.measureText(t).width + 30, x = p.x * Math.cos(W.tilt) - p.y * Math.sin(W.tilt), y = 72; box(x - w / 2, y, w, 40, 11, no ? '#6b6078' : INK, 4, no ? '#b0a6bc' : '#ffcf33'); txt(t, x, y + 21, 22, no ? '#eee' : '#ffe9a0', 'center', null); }
   if (hatch > 0) { for (const [w, q] of [[18, 'rgba(170,190,255,.7)'], [7, '#fff']]) { g.lineWidth = w; g.strokeStyle = q; g.beginPath(); let x = 60, y = -640; g.moveTo(x, y); for (let i = 0; i < 8; i++) g.lineTo(x = (rnd(i, Math.floor(tm * 30), 1, 2) - .5) * 160 * (1 - i / 9), y += 76); g.stroke(); } }
-  g.restore(); if (W.ph === 'play') guide(W, s, L, R, B); g.restore();
+  g.restore(); if (W.ph === 'play') guide(W, s, L, R, guideBottom, villages, reserved); g.restore();
   if (flash > 0) { g.fillStyle = `rgba(240,240,255,${flash * 2})`; g.fillRect(0, 0, view.w, view.h); }
   if (W.ph === 'play') hud(W, hint);
 }
 /* Villages below the screen still show along its bottom edge, and a carried parcel shows where it would land. */
-function guide(W, s, L, R, B) {
+function villageBars(villages, y) {
+  for (const v of villages) {
+    box(v.x - v.w, y, v.w * 2, 18, 6, '#ff5f7e', 5);
+    thing('box', v.x, y, 0, .9);
+  }
+}
+function guide(W, s, L, R, B, villages, reserved) {
   const y = B - 96;
   const a = s.aim;
   const landing = a?.throw && s.players.some(q => q.p === s.me && (q.m.carry === 'box' || q.m.carry === 'goat'))
@@ -401,16 +430,17 @@ function guide(W, s, L, R, B) {
   // Reserve horizontal space in priority order: aim, score, village text.
   // The actual landing ring and village boundaries stay at world coordinates.
   const occupied = [];
-  if (landing) occupied.push({ x: landing.x, half: 60 });
-  function place(preferred, half) {
+  // In short windows the text row can reach the tilted basket and rail signals.
+  if (s.cues && y - 36 < s.b.y + 125) occupied.push({ x: s.b.x, half: C.HB + 110 });
+  function place(preferred, half, obstacles = occupied) {
     const left = L + half + 5, right = R - half - 5;
     const x = clamp(preferred, left, right);
     const fits = at => at >= left && at <= right &&
-      occupied.every(r => Math.abs(at - r.x) >= half + r.half + 6);
+      obstacles.every(r => Math.abs(at - r.x) >= half + r.half + 6);
     let best = x;
     if (!fits(x)) {
       let distance = Infinity;
-      for (const r of occupied) for (const side of [-1, 1]) {
+      for (const r of obstacles) for (const side of [-1, 1]) {
         const at = r.x + side * (half + r.half + 8);
         if (fits(at) && Math.abs(at - x) < distance) { best = at; distance = Math.abs(at - x); }
       }
@@ -418,19 +448,28 @@ function guide(W, s, L, R, B) {
     occupied.push({ x: best, half });
     return best;
   }
+  // Keep the simulation's ring and trajectory fixed. Only slide the caption
+  // if a rail or badge crosses its row, then reserve it for the lower priorities.
+  let ringY, captionX, captionY;
+  if (landing) {
+    ringY = Math.min(-G.ground(W, landing.x), y + 14);
+    captionY = ringY - (landing.ok ? 72 : 34);
+    const row = captionY - s.b.y;
+    const blockers = reserved.filter(r => row + 26 > r.top && row - 26 < r.bottom)
+      .map(r => ({x:s.b.x + r.x, half:r.half}));
+    captionX = place(landing.x, 60, blockers);
+    if (captionX !== landing.x) occupied.push({x:landing.x, half:40});
+  }
   deliveryMark(s.b, B, place);
-  if (B <= -40) for (let q = Math.floor(L / C.SEG); q <= Math.floor(R / C.SEG); q++) {
-    const v = G.seg(W, q).village;
-    if (!v || v.x + v.w < L || v.x - v.w > R) continue;
-    box(v.x - v.w, y + 14, v.w * 2, 18, 6, '#ff5f7e', 5);
-    thing('box', v.x, y + 14, 0, .9);
+  if (!s.cues) villageBars(villages, y + 14);
+  for (const v of villages) {
     txt('▼ 村莊喺下面 ▼', place(v.x, 105), y - 36, 24, '#ffe9f0');
   }
   if (landing) {
-    const Y = Math.min(-G.ground(W, landing.x), y + 14), c = landing.ok ? '#7ddc5a' : '#ffffff';
-    ell(landing.x, Y, 34, 11, null, 9);
-    ell(landing.x, Y, 34, 11, null, 5, c);
-    txt(landing.ok ? '掟得！' : '▼', landing.x, Y - (landing.ok ? 72 : 34), landing.ok ? 30 : 24, c);
+    const c = landing.ok ? '#7ddc5a' : '#ffffff';
+    ell(landing.x, ringY, 34, 11, null, 9);
+    ell(landing.x, ringY, 34, 11, null, 5, c);
+    txt(landing.ok ? '掟得！' : '▼', captionX, captionY, landing.ok ? 30 : 24, c);
   }
 }
 let lowT = 0;

@@ -13,7 +13,8 @@ const assert = require('node:assert/strict');
       window.captions = new Set();
       const draw = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
-        if (/^P[1-4]/.test(text)) captions.add(text);
+        // Nameplates use maxWidth. Exclude the separate reticle captions.
+        if (args.length === 3 && /^P[1-4]/.test(text)) captions.add(text);
         return draw.call(this, text, ...args);
       };
       Object.defineProperty(navigator, 'getGamepads', {value: () => joins.map((start,index) => ({

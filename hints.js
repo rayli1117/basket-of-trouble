@@ -15,18 +15,19 @@ function coalInReach(W, p) {
 function flightHint(W, s, scraping) {
   const p = s.me, local = s.players.find(q => q.p === p), m = local?.m;
   if (!m || s.help) return '';
-  const use = s.touch ? '「用」' : ' F', fire = s.touch ? '「鉤／掟」' : s.mouse ? '左鍵' : ' J ';
+  const use = s.pad ? ' X' : s.touch ? '「用」' : ' F', fire = s.pad ? ' B ' : s.touch ? '「鉤／掟」' : s.mouse ? '左鍵' : ' J ';
+  const drop = s.pad ? '按 Y' : s.touch ? '撳「落」' : '按 S';
   const k = s.ctx?.k, t = W.T - W.t0;
-  const to = x => p.x > x ? (s.touch ? '撳「左」' : '按 A 向左') : (s.touch ? '撳「右」' : '按 D 向右');
+  const to = x => s.pad ? (p.x > x ? '推左搖桿向左' : '推左搖桿向右') : p.x > x ? (s.touch ? '撳「左」' : '按 A 向左') : (s.touch ? '撳「右」' : '按 D 向右');
   const atStove = k === 'burn' || k === 'load';
   const stove = k === 'load' ? '撳' + use + ' 入煤' : k === 'burn' ? '㩒住' + use + ' 噴火升高'
-    : p.on === 'p' ? (s.touch ? '撳「落」' : '按 S') + ' 落返籃底'
+    : p.on === 'p' ? drop + ' 落返籃底'
     : p.y <= -40 ? '落返籃底，行去中間個爐' : to(0) + '，行去中間個爐';
   const pick = k === 'pick' && W.items.find(o => o.id === s.ctx.i)?.k;
   const cargo = m.carry === 'box' || m.carry === 'goat';
   if (p.hang || m.hang) {
     if (G.crew(W) === 1) return '捉實！等一陣會自動爬返上嚟';
-    return s.touch ? '撳「救命」叫隊友拉你！' : '按 4 叫隊友拉你！';
+    return s.pad ? '按 RT 叫隊友拉你！' : s.touch ? '撳「救命」叫隊友拉你！' : '按 4 叫隊友拉你！';
   }
   if (k === 'pull') return '撳' + use + ' ' + s.ctx.t + '！';
   if (W.fuel <= 0) {
@@ -44,7 +45,7 @@ function flightHint(W, s, scraping) {
       if (!coal || Math.abs(o.x - p.x) < Math.abs(coal.x - p.x)) coal = o;
     }
     if (coal) {
-      if (p.on === 'p') return '冇燃料！' + (s.touch ? '撳「落」' : '按 S') + ' 落籃底執煤';
+      if (p.on === 'p') return '冇燃料！' + drop + ' 落籃底執煤';
       if (k === 'no') {
         // For coal under the stove, leave by the edge on the coal's side.
         const edge = (coal.x || p.x || 1) < 0 ? -G.C.HB : G.C.HB;
@@ -57,7 +58,7 @@ function flightHint(W, s, scraping) {
       if (W.heat <= 46 || W.b.vy > 0) return '停放氣，等黃色氣球入射程';
       if (k === 'vent') return '飛得太高！㩒住' + use + ' 放氣';
       if (W.vent) return '放氣緊，留意下面黃色氣球';
-      if (p.on === 'p') return (s.touch ? '撳「落」' : '按 S') + ' 落籃底，去左邊放氣';
+      if (p.on === 'p') return drop + ' 落籃底，去左邊放氣';
       return '飛得太高！' + to(G.ST.vent) + ' 去放氣掣';
     }
     return '冇燃料！等黃色氣球入射程';

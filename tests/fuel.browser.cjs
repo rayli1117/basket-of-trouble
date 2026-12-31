@@ -21,6 +21,8 @@ const assert = require('node:assert/strict');
     await page.goto(process.env.GAME_URL || 'http://localhost:3210/',{waitUntil:'domcontentloaded'});
     for (let i=0; i<3; i++) await page.click('#botN');
     await page.click('#solo');
+    // Wait for the first simulation tick so spawn cannot reset a staged boundary position.
+    await page.waitForFunction(() => DEBUG.W.ph === 'play' && DEBUG.W.pos?.[DEBUG.id]);
     await page.evaluate(() => {
       const w = DEBUG.W;
       w.fuel = 0;
