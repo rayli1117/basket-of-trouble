@@ -131,7 +131,7 @@ function draw(now) {
   requestAnimationFrame(draw); const dt = clamp((now - painted) / 1000, 0, .05); painted = now; if (now > last) advance(now);
   const b = dispB(), players = [], m = mine(); if (inGame) { for (const id in W.P) { const p = bodyOf(id); if (p) players.push({ id, p, m: W.P[id] }); } } else { b.y += Math.sin(clock) * 6 - 60; for (let i = 0; i < 4; i++) players.push({ id: i, p: { ...G.newBody(), x: [-165, -70, 75, 160][i], f: i < 2 ? 1 : -1 }, m: { slot: i, n: '', sk: i, carry: i === 1 ? 'box' : '' } }); }
   let aim = null; if (playing() && m && !body.hang && W.ph === 'play') { const a = aimDir(), x = body.x, y = body.y - (m.carry ? 44 : 34); if (m.carry) aim = { throw: 1, x, y, vx: a.x * 640, vy: a.y * 640 }; else if (mouse.live && !isTouch || a.lock) aim = { x, y, vx: a.x, vy: a.y, lock: a.lock, lx: a.lx, ly: a.ly }; }
-  R.frame({ W, b, me: body, players, ctx: playing() && W.ph === 'play' ? ctx() : null, aim, t: clock, dt, touch: isTouch, menu: !inGame || W.ph === 'lobby' });
+  R.frame({ W, b, me: body, players, ctx: playing() && W.ph === 'play' ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch, menu: !inGame || W.ph === 'lobby' });
 }
 /* A hidden tab stops painting, but the host must keep flying for everyone else. */
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { setInterval(() => { if (document.hidden) advance(performance.now()); }, 250); }
