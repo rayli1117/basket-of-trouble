@@ -41,3 +41,7 @@
 ## 僅建置或測試
 
 Python（[PSF 等授權](https://docs.python.org/3/license.html)）、[curl](https://curl.se/docs/copyright.html)、[Node.js](https://github.com/nodejs/node/blob/main/LICENSE)、Git（GPL-2.0）由環境提供。選用的 [Playwright](https://github.com/microsoft/playwright/blob/main/LICENSE) 為 Apache-2.0，獨立測試瀏覽器另依發行版聲明。連線測試套件的 npm 授權欄位分別為 [peer 1.0.2](https://www.npmjs.com/package/peer/v/1.0.2) MIT、[@roamhq/wrtc 0.10.0](https://www.npmjs.com/package/@roamhq/wrtc/v/0.10.0) BSD-2-Clause、[ws 8.23.4](https://www.npmjs.com/package/ws/v/8.23.4) MIT。這些獨立工具未由建置腳本複製進成品。Electron 自帶的 Node 和 Chromium 仍須按執行環境審查。若另外交付測試工具、原生二進位或其依賴，需再核對其完整授權。
+
+### 基準後新增的首頁場景
+
+`home.js` 的風車村、郵件翼章、旗幟、田野和角色交接動作由 OpenAI Codex 協助，以 Canvas 2D 繪圖指令製作。角色、包裹、熱氣球、籃子和關卡配色沿用本專案 `render.js`。未引入外部圖檔、字型、音訊或執行時生成服務。請在發行前連同原角色與美術一併複核來源、使用範圍及 AI 問卷。前述基準成品未包含此腳本。

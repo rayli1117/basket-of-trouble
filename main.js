@@ -278,7 +278,9 @@ let last = performance.now(), clock = 0, painted = 0;
 function advance(now) { let d = Math.min((now - last) / 1000, document.hidden ? 1.2 : .25); last = now; while (d > 0) { const s = Math.min(d, 1 / 60 + .001); update(s); d -= s; clock += s; } }
 function draw(now) {
   requestAnimationFrame(draw); pads.frame(); const dt = clamp((now - painted) / 1000, 0, .05); painted = now; if (now > last) advance(now);
-  const b = dispB(), players = [], m = mine(); if (inGame) { for (const id in W.P) { const p = bodyOf(id); if (p) players.push({ id, p, m: W.P[id] }); } } else { b.y += Math.sin(clock) * 6 - 60; for (let i = 0; i < 4; i++) players.push({ id: i, p: { ...G.newBody(), x: [-165, -70, 75, 160][i], f: i < 2 ? 1 : -1 }, m: { slot: i, n: '', sk: i, carry: i === 1 ? 'box' : '' } }); }
+  if (!inGame) return R.home(W, me.sk, clock);
+  const b = dispB(), players = [], m = mine();
+  for (const id in W.P) { const p = bodyOf(id); if (p) players.push({ id, p, m: W.P[id] }); }
   let aim = null; if (playing() && m && !body.hang && W.ph === 'play') { const a = aimDir(), x = body.x, y = body.y - (m.carry ? 44 : 34); if (m.carry) aim = { throw: 1, x, y, vx: a.x * 640, vy: a.y * 640 }; else if (mouse.live && !isTouch || a.lock) aim = { x, y, vx: a.x, vy: a.y, lock: a.lock, lx: a.lx, ly: a.ly }; }
   R.frame({ W, b, me: body, players, ctx: playing() && W.ph === 'play' ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch, menu: !inGame || W.ph === 'lobby' });
 }

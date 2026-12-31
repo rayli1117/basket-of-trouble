@@ -34,7 +34,7 @@ class Resources(unittest.TestCase):
         self.assertNotIn("input.js", build.game_files(self.root)[1])
 
     def test_missing_files_fail_before_runtime_download(self):
-        for name in ("hints.js", "vendor/peerjs.min.js"):
+        for name in ("hints.js", "home.js", "vendor/peerjs.min.js"):
             with self.subTest(name=name):
                 path = self.root / name
                 path.unlink()

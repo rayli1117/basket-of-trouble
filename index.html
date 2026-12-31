@@ -62,6 +62,16 @@ body.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{dis
   #menu h2,#liveNotice,#controllerHelp{grid-column:1/-1;margin:0}
   #keys{grid-row:span 3;margin:4px 0;font-size:14px}
 }
+/* Leave room for the postal crew alongside the title on short displays. */
+#title h1{font-weight:800;letter-spacing:-.03em;text-shadow:0 3px #ffc16b}
+#title #solo{background:#ffdb88}
+@media(max-height:560px) and (min-width:760px){
+  #title{width:clamp(508px,61vw,700px);left:2vw;column-gap:14px;padding:12px}
+  #title .skin canvas{max-width:100%;height:auto!important}
+  #title button{padding-inline:4px}
+  #title .lv{font-size:14px;padding-inline:0}
+  #title .lvs{gap:4px}
+}
 </style></head><body>
 <canvas id="c" aria-label="遊戲畫面"></canvas>
 <div id="top"><button id="snd2"></button><button id="menuB">選單</button></div>
@@ -94,5 +104,5 @@ body.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{dis
   <button id="resume" class="go wide">繼續玩</button><button id="snd" class="wide"></button><button id="quit" class="wide">離開呢局</button>
 </section>
 <div id="toast" role="status" hidden></div><div id="lost" hidden>斷咗線，重新連緊…</div>
-<script src="sim.js"></script><script src="commands.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="input.js"></script><script src="main.js"></script>
+<script src="sim.js"></script><script src="commands.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="hints.js"></script><script src="home.js"></script><script src="render.js"></script><script src="input.js"></script><script src="main.js"></script>
 </body></html>

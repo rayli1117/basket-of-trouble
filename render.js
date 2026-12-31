@@ -73,6 +73,7 @@ function railSignals(crew, tilt) {
 
 function init(c) { cv = c; g = cv.getContext('2d'); addEventListener('resize', fit); fit(); }
 function fit() {
+  HomeScene.leave();
   const d = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight; cv.width = Math.round(w * d); cv.height = Math.round(h * d);
   const s = h > w ? Math.min(w / 1050, h / C.H) : Math.min(w / C.W, h / C.H); view = { s: s * d, css: s, w: w / s, h: h / s, ox: (w / s - C.W) / 2, oy: (h / s - C.H) / 2 };
 }
@@ -142,7 +143,17 @@ function animal(kind, col, o) {
   if (kind === 2) { ell(-9, -20, 6, 6, '#fff', 0); ell(12, -20, 6, 6, '#fff', 0); eyes(-7, -20, 21, 3, o.dead); g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.arc(5, -4, 12, .2, 2.9); g.stroke(); ell(-10, 1, 4, 3, '#ff9db0', 0); ell(18, 1, 3, 3, '#ff9db0', 0); }
   if (kind === 3) { ell(6, -1, 15, 13, '#fff', 0); eyes(0, -5, 13, 3.6, o.dead); P(() => { g.moveTo(1, 0); g.lineTo(17, 2); g.lineTo(3, 8); g.closePath(); }); shape('#ffae2e', 2.5); }
   g.translate(-2, 42); scarf(col);
-  if (o.carry) for (const s of [-1, 1]) { g.lineWidth = 13; g.strokeStyle = INK; g.beginPath(); g.moveTo(s * 14, -26); g.lineTo(s * 21, -64); g.stroke(); g.lineWidth = 7; g.strokeStyle = arm; g.stroke(); }
+  if (o.reach !== undefined) {
+    // The title crew lift a parcel above their ears, keeping both eyes visible.
+    for (const side of [-1, 1]) {
+      P(() => {
+        g.moveTo(side * 14, -21);
+        g.quadraticCurveTo(side * 36, -40, side * (32 - o.reach * 9), -38 - o.reach * 34);
+      });
+      shape(null, 12); shape(null, 7, arm);
+    }
+  }
+  else if (o.carry) for (const s of [-1, 1]) { g.lineWidth = 13; g.strokeStyle = INK; g.beginPath(); g.moveTo(s * 14, -26); g.lineTo(s * 21, -64); g.stroke(); g.lineWidth = 7; g.strokeStyle = arm; g.stroke(); }
   else if (o.air) {
     for (const side of [-1, 1]) {
       P(() => { g.moveTo(14 * side, -22); g.lineTo(side * 30, -37); });
@@ -336,7 +347,14 @@ function storm(W, k) {
 }
 
 /* s: {W, b, me, players:[{p,m}], ctx, aim, t, dt, touch, menu} */
+const homeArt = { envelope, basketBack, basketFront, animal, thing, ell, box, shape, COL };
+function home(W, skin, time) {
+  quiet = motionPreference.matches;
+  tm = quiet ? 0 : time;
+  HomeScene.draw(g, W, skin, time, quiet, palette(W), homeArt);
+}
 function frame(s) {
+  HomeScene.leave();
   quiet = motionPreference.matches;
   if (quiet) { shake = flash = hatch = 0; parts.length = 0; }
   if (receipt && (receipt.age += s.dt) >= 1.45) receipt = null;
@@ -451,5 +469,5 @@ function hudIn(W, hint, w, h, L, gl, endless, t) {
 }
 function mini(x, y) { ell(x, y - 18, 13, 14, '#ff6b4a', 3.5); box(x - 6, y, 12, 9, 2, '#c98849', 3); }
 function portrait(el, kind) { const o = g, c = el.getContext('2d'); g = c; const t = tm; tm = .5; c.clearRect(0, 0, 120, 120); c.save(); c.translate(60, 108); c.scale(1.45, 1.45); animal(kind, '#ff5f7e', { run: false, step: 0, air: false }); c.restore(); g = o; tm = t; }
-window.R = { init, frame, event, toLocal, portrait, COL, EMO, clear: resetEffects };
+window.R = { init, home, frame, event, toLocal, portrait, COL, EMO, clear: resetEffects };
 })();
