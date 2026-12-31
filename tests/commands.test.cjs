@@ -17,9 +17,14 @@ const packet = (w, c, q=[], x=-60) => ({
 const apply = (w, d) => wire.receive(w,'guest',d);
 const copy = w => G.unpack(JSON.parse(JSON.stringify(G.pack(w))));
 
-test('v2 clients cannot take part in a route-aware room', () => {
+test('pre-encounter and pre-wind clients cannot send inputs or host snapshots', () => {
+  // v3 shows [210,150,270,50,-90] on this same volcano segment.
+  assert.deepEqual(G.seg(G.newWorld(995869737,4),2).wind,[50,150,270,210,-90]);
   const w = game(), d = packet(w,1,[cmd(w,1,'emo',1)]);
-  assert.equal(apply(w,{...d,v:2}),false);
+  for (const v of [2,3]) {
+    assert.equal(wire.packet('guest',{...d,v,h:1,w:G.pack(w)}),false);
+    assert.equal(apply(w,{...d,v}),false);
+  }
   assert.equal(w.P.guest.ack,0);
   assert.ok(apply(w,d));
   assert.equal(w.P.guest.ack,1);
@@ -152,4 +157,19 @@ test('bot rescue is a valid target, while stale body samples cannot control a re
   assert.equal(apply(w,stale),false);
   assert.equal(wire.position(w,w.P.guest),null);
   assert.ok(apply(w,packet(w,3,[],-150)));
+});
+
+test('a newer packet counter cannot roll a host checkpoint back to stale rules, run, seat or time', () => {
+  const w = game();
+  w.T = 10;
+  const saved = G.pack(w);
+  const d = {...packet(w,12), h:1, w:saved};
+  assert.ok(wire.packet('guest',d));
+  for (const change of [{rules:3},{rules:undefined},{r:0},{generation:0},{d:999},
+    {seats:[]},{f:[]},{f:saved.f.map((x,i) => i === 16 ? 9 : x)}]) {
+    const next = {...saved,...change};
+    assert.equal(wire.packet('guest',{...d,c:13,r:next.r,w:next},saved),false);
+  }
+  G.startRun(w,995869737,4);
+  assert.ok(wire.packet('guest',{...d,c:14,r:w.run,w:G.pack(w)},saved));
 });

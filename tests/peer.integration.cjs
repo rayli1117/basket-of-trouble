@@ -31,20 +31,22 @@ async function exercise() {
   try {
     const host = await enter(true);
     // PeerJS may close the channel before reporting peer-unavailable.
-    const legacy = 'v2-' + room;
-    await assert.rejects(Net.open(legacy, false), /noroom|offline/);
-    const oldHost = await Net.open(legacy, true);
-    try {
-      const oldGuest = await Net.open(legacy, false);
+    for (const version of [2,3]) {
+      const legacy = 'v' + version + '-' + room;
+      await assert.rejects(Net.open(legacy, false), /noroom|offline/);
+      const oldHost = await Net.open(legacy, true);
       try {
-        oldHost.set({v:2,h:1});
-        oldGuest.set({v:2,h:0});
-        await until(() => oldHost.peers().has(oldGuest.id) && oldGuest.peers().has(oldHost.id));
-        assert.equal(host.peers().size,0);
-        assert.equal(oldGuest.peers().size,1);
-        console.log('Same four letters, v2 and route-aware rooms isolated');
-      } finally { oldGuest.close(); }
-    } finally { oldHost.close(); }
+        const oldGuest = await Net.open(legacy, false);
+        try {
+          oldHost.set({v:version,h:1});
+          oldGuest.set({v:version,h:0});
+          await until(() => oldHost.peers().has(oldGuest.id) && oldGuest.peers().has(oldHost.id));
+          assert.equal(host.peers().size,0);
+          assert.equal(oldGuest.peers().size,1);
+          console.log(`Same four letters, v${version} and current rooms isolated`);
+        } finally { oldGuest.close(); }
+      } finally { oldHost.close(); }
+    }
     const a = await enter(false), b = await enter(false);
     await until(() => rooms.every(r => r.peers().size === 2));
     const w = G.newWorld(7);

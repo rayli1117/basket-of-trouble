@@ -2,9 +2,10 @@
    Local players and bots still call G.act directly. */
 (function (root) {
 'use strict';
-// Shared room and packet version. A successor must understand route events
-// and restore job progress and shields from the last host snapshot.
-const version = 3;
+// The room prefix and packet gate must advance together when peers would
+// derive different terrain or wind from the same snapshot. v3 has the
+// encounter fields but still generates the previous late-route wind table.
+const version = 4;
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const range = (x, max) => Number.isFinite(x) && Math.abs(x) <= max;
 const playerId = id => typeof id === 'string' && id.length > 0 && id.length <= 128 &&
@@ -14,11 +15,21 @@ function body(p) {
     range(p[2], 700) && range(p[3], 1050) && (p[4] === 1 || p[4] === -1) &&
     p.slice(5).every(x => x === 0 || x === 1);
 }
-function packet(id, d) {
+// Check live snapshots before they can replace a migration checkpoint.
+// Compare only against the same authority, never a client's predicted clock.
+function snapshot(id, d, previous) {
+  const w = d.w, slot = w?.P?.[id]?.[0], time = w?.f?.[16];
+  if (w?.rules !== version || w.r !== d.r || !integer(w.generation) ||
+      !integer(slot) || slot >= 4 || !d.g || d.g > w.generation || w.seats?.[slot]?.[0] !== d.g ||
+      !Number.isFinite(time) || time < 0) return false;
+  return !previous || (w.r >= previous.r && w.generation >= previous.generation &&
+    time >= previous.f[16] && (w.r !== previous.r || w.d === previous.d));
+}
+function packet(id, d, previous) {
   return playerId(id) && !id.startsWith('bot-') && d?.v === version && integer(d.c) && d.c > 0 && d.c < 2 ** 32 &&
     (d.h === 0 || d.h === 1) && integer(d.r) && integer(d.g) && integer(d.s) && body(d.p) &&
     typeof d.n === 'string' && d.n.length <= 10 && integer(d.k) && d.k < 4 &&
-    Array.isArray(d.q) && d.q.length <= 12;
+    Array.isArray(d.q) && d.q.length <= 12 && (!d.h || snapshot(id, d, previous));
 }
 function command(W, id, seq, kind, a, b, stamp) {
   const m = W.P[id];

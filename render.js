@@ -96,6 +96,11 @@ function pop(text, color = '#fff') {
 function event(e) {
   const [, k, x, y, a] = e; Sfx.play(k);
   if (k === 'go') resetEffects();
+  else if (k === 'deflect') {
+    Sfx.play('patched');
+    burst(x, y, 16, ['#ffae45', '#fff'], 200, 70);
+    pop('打碎咗！', '#ffdc71');
+  }
   else if (k === 'pump' || k === 'relay') {
     const pump = k === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
     Sfx.play('patched');
@@ -436,15 +441,22 @@ function hud(W, hint) {
 // The two lanes show either parallel deck switches or a sequential relay.
 function routeHud(W, slim, w) {
   const job = W.job;
-  if (!job && !W.shield) return;
+  const brief = G.routeBrief(W);
+  if (!job && !W.shield && !brief) return 0;
   g.save();
   g.translate(20, slim ? 350 : 154);
   const size = clamp((w - 216) / 336, .55, 1);
   g.scale(size, size);
-  if (!job) {
+  if (brief) {
+    const y = job ? 106 : W.shield ? 48 : 0;
+    box(0, y, 336, 76, 14, 'rgba(43,27,51,.92)', 0);
+    txt(brief[0], 14, y + 21, 23, '#ffcf33', 'left', null);
+    txt(brief[1], 14, y + 53, 23, '#fff', 'left', null);
+  }
+  if (!job && W.shield) {
     box(0, 0, 206, 40, 12, INK, 0);
     txt('防雷罩  ' + Math.ceil(W.shield) + ' 秒', 103, 21, 24, '#a6f6ff', 'center', null);
-  } else {
+  } else if (job) {
     const pump = job.kind === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
     let label = pump ? '踩兩邊地板補煤' : '接力開防雷罩';
     if (!pump && job.a === 1 && W.blast) label = '鬆開爐火再放氣';
@@ -461,6 +473,7 @@ function routeHud(W, slim, w) {
     lane(174, job.b, pump ? '右邊 ▶' : '② 左邊放氣', !pump && job.a < 1);
   }
   g.restore();
+  return size * ((job ? 108 : W.shield ? 50 : 0) + (brief ? 86 : 0));
 }
 function hudIn(W, hint, w, h, L, gl, endless, t) {
   const low = W.fuel < 25; bar(20, 18, 250, W.hp / 100, W.hp < 35 ? '#ff4b3a' : '#7ddc5a', '個籃 ' + Math.ceil(W.hp)); bar(20, 54, 250, W.fuel / 100, low && (quiet || Math.sin(tm * 6) > 0) ? '#ff4b3a' : '#ffb52e', '燃料 ' + Math.ceil(W.fuel));
@@ -469,7 +482,7 @@ function hudIn(W, hint, w, h, L, gl, endless, t) {
   const slim = w < 900; if (slim) { g.save(); g.translate(-40, 150); } const rw = slim ? 330 : Math.min(520, w * .36), rx = slim ? 60 : (w - rw) / 2, tot = endless ? 0 : L.len * C.SEG; box(rx, 22, rw, 16, 8, INK, 0);
   if (!endless) { const f = clamp(W.b.x / tot, 0, 1), q = clamp(W.storm / tot, 0, 1); box(rx + 3, 25, Math.max(8, (rw - 6) * f), 10, 5, '#ffcf33', 0); box(rx + 3, 25, Math.max(6, (rw - 6) * q), 10, 5, '#8a5fc0', 0); for (let i = 1; i < L.len; i++) if (G.seg(W, i).village) { const x = rx + 3 + (rw - 6) * G.seg(W, i).village.x / tot; g.fillStyle = '#ff6fae'; g.fillRect(x - 2, 20, 4, 20); } mini(rx + 3 + (rw - 6) * f, 36); txt('終點', rx + rw + 34, 30, 20); }
   const lead = W.b.x - W.storm - 230; txt(endless ? G.dist(W) + ' 米' : lead < 700 ? '風暴就喺後面！' : L.n, w / 2, 72, endless ? 38 : 24, lead < 700 ? '#ffb0ff' : '#fff'); if (endless && lead < 700) txt('風暴就喺後面！', w / 2, 112, 24, '#ffb0ff'); if (slim) g.restore();
-  routeHud(W, slim, w);
+  const routeHeight = routeHud(W, slim, w);
   /* wind table: every altitude, now and next */
   const gx = w - 164, gy = Math.max(112, 62 / Math.max(view.css, .55) + 38), bh = 52, sg = Math.floor(W.b.x / C.SEG), A = G.seg(W, sg).wind, N = G.seg(W, sg + 1), a = clamp(-W.b.y / C.BAND, 0, 5); box(gx - 12, gy - 34, 160, bh * 5 + 46, 12, 'rgba(43,27,51,.86)', 0); txt('而家', gx + 38, gy - 16, 17, '#fff', 'center', null); txt('前面', gx + 104, gy - 16, 17, '#fff', 'center', null);
   for (let i = 0; i < 5; i++) { const y = gy + (4 - i) * bh; for (const [v, x, seg] of [[A[i], gx + 6, G.seg(W, sg)], [N.wind[i], gx + 74, N]]) { const cl = seg.cloud && seg.cloud.b === i, pk = seg.peak && seg.peak.h > i * C.BAND + 90; box(x, y + 3, 62, bh - 6, 7, v < 0 ? '#c23a56' : v >= 175 ? '#2f9e6e' : v >= 100 ? '#47739e' : '#5d5673', 0); const n = v < 0 ? 1 : v >= 175 ? 3 : v >= 100 ? 2 : 1, d = v < 0 ? -1 : 1; g.fillStyle = '#fff'; for (let j = 0; j < n; j++) { const cx = x + 31 + (j - (n - 1) / 2) * 16, cy = y + (cl || pk ? 17 : bh / 2); g.beginPath(); g.moveTo(cx + d * 8, cy); g.lineTo(cx - d * 6, cy - 8); g.lineTo(cx - d * 6, cy + 8); g.fill(); } if (cl) txt('雷雲', x + 31, y + 37, 15, '#ffe14a', 'center', null); else if (pk) txt('有山', x + 31, y + 37, 15, '#ffd9b0', 'center', null); } }
@@ -488,7 +501,7 @@ function hudIn(W, hint, w, h, L, gl, endless, t) {
   pops.forEach((p, i) => {
     g.globalAlpha = Math.min(1, p.life * 3);
     const text = p.text + (p.count > 1 ? ' ×' + p.count : '');
-    const y = (slim ? 370 : 170) + i * 37 + (W.job ? 108 : W.shield ? 50 : 0);
+    const y = (slim ? 370 : 170) + i * 37 + routeHeight;
     txt(text, 24, y, 25, p.color, 'left');
   });
   g.globalAlpha = 1;
