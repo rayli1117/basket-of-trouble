@@ -3,7 +3,13 @@ const Lang = (() => {
   'use strict';
   const en = {
     '手掣 A 確認。自己開波後，其他手掣撳 Start 加入，最多 4 人。': 'A selects. Start a solo game, then press Start on extra pads to join (up to 4).',
-    '手掣左搖桿行，A 跳，Y 落，X 用，B 鉤／掟，Start 選單。': 'Stick to walk · A jump · Y drop · X use · B hook/toss · Start menu',
+    'Start 選單，A 確認，B 返回。LB 升高、RB 落低、LT 入煤、RT 救命。': 'Start menu · A select · B back · LB rise · RB drop · LT fuel · RT help',
+    '左搖桿': 'Left stick', 'LB 至 RT': 'LB–RT', '升高': 'Rise', '落低': 'Drop', '救命': 'Help',
+    'Start 接返': 'Start to rejoin', '掟': 'Toss', '鉤取': 'Hook target', '鉤': 'Hook',
+    '手掣 ': 'Pad ', '鍵盤': 'Keyboard', '斷線': 'Offline',
+    '揀座位換手掣，已配對嘅會互換': 'Select a seat to assign or swap controllers.',
+    ' 等緊手掣，撳 Start 接返': ' disconnected. Press Start to rejoin.',
+    '呢位隊友需要手掣，請用另一支。B 取消': 'That player needs a pad. Use another pad or press B to cancel.',
     '已經有 4 個玩家喇': 'All four seats are taken.',
     '重新連線失敗，請再入房或者撳「自己開波」。': 'Reconnect failed. Rejoin the room or play solo.',
     '連唔到線，試下轉網絡再入房，或者撳「自己開波」。': 'Try another connection or play solo.',
@@ -59,7 +65,7 @@ const Lang = (() => {
     '走啦！': 'Shoo!', '穿窿喇！跳上去補': 'Tear! Jump up to patch', '補好！': 'Patched!',
     '砰！撞山喇': 'Hit a peak!', '砰！落得太快': 'Hard landing!', '劈中喇！快啲離開黑雲': 'Zap! Leave the cloud!',
     '山羊送到農場！+3': 'Goat delivered! +3', '送到！+1': 'Delivered! +1', '咩～': 'Baaa!', '頂你！': 'Headbutt!',
-    '拉返上嚟！': 'Rescued!', '左邊': 'Left', '右邊': 'Right', '跌咗出去！': ' rail! Crew overboard!',
+    '拉返上嚟！': 'Rescued!', '左邊跌咗出去！': 'Overboard on the left!', '右邊跌咗出去！': 'Overboard on the right!',
     '秒爬返': 's', ' 你': ' You', '終點': 'Finish', '▼ 村莊喺下面 ▼': '▼ Village below ▼', '掟得！': 'Toss!',
     '個籃 ': 'Hull ', '燃料 ': 'Fuel ', '▲噴火': '▲Burn', '▼放氣': '▼Vent',
     '風暴就喺後面！': 'Storm closing in!', '而家': 'Now', '前面': 'Next', '雷雲': 'Storm', '有山': 'Peak'
@@ -89,8 +95,8 @@ const Lang = (() => {
     const node = nodes.currentNode, source = node.data;
     if (Object.hasOwn(en, source)) bindings.push(() => { node.data = t(source); });
   }
-  for (const node of document.querySelectorAll('[aria-label],[placeholder]')) {
-    for (const attr of ['aria-label', 'placeholder']) {
+  for (const node of document.querySelectorAll('[aria-label],[placeholder],[data-pad]')) {
+    for (const attr of ['aria-label', 'placeholder', 'data-pad']) {
       const source = node.getAttribute(attr);
       if (source) bindings.push(() => node.setAttribute(attr, t(source)));
     }

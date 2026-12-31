@@ -35,13 +35,23 @@ class Resources(unittest.TestCase):
         self.assertNotIn("input.js", build.game_files(self.root)[1])
 
     def test_missing_files_fail_before_runtime_download(self):
-        for name in ("hints.js", "vendor/peerjs.min.js"):
+        for name in ("hints.js", "local-ui.js", "vendor/peerjs.min.js"):
             with self.subTest(name=name):
                 path = self.root / name
                 path.unlink()
                 with self.assertRaisesRegex(SystemExit, name):
                     build.game_files(self.root)
                 path.touch()
+
+    def test_local_ui_load_order(self):
+        render = '<script src="render.js"></script>'
+        local_ui = '<script src="local-ui.js"></script>'
+        controls = '<script src="input.js"></script>'
+        for sequence in (local_ui + render + controls, render + controls + local_ui):
+            with self.subTest(sequence=sequence):
+                self.index.write_text(self.html.replace(render + local_ui + controls, sequence))
+                with self.assertRaisesRegex(SystemExit, "scripts and order"):
+                    build.game_files(self.root)
 
     def test_unapproved_scripts(self):
         for src in ("../main.js", "https://example.invalid/main.js", "extra.js", "main.js"):

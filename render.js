@@ -86,10 +86,10 @@ const P = f => { g.beginPath(); f(); }, ell = (x, y, a, b, f, lw, e) => { g.begi
 function burst(x, y, n, col, sp = 200, up = 80, r = 7, life = .7) { if (quiet) return; for (let i = 0; i < n && parts.length < 360; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random() * .7); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - up, g: 600, r: r * (.5 + Math.random() * .6), c: Array.isArray(col) ? col[i % col.length] : col, t: life * (.6 + Math.random() * .6), l: life }); } }
 // Keep short notices in the score column, clear of names, prompts and cargo.
 let scrapeUntil = 0;
-function pop(text, color = '#fff') {
-  const previous = pops.find(p => p.text === text);
+function pop(key, color = '#fff', prefix = '') {
+  const previous = pops.find(p => p.key === key && p.prefix === prefix);
   if (previous) { previous.life = 1.4; previous.count++; return; }
-  pops.unshift({ text, color, life: 1.4, count: 1 });
+  pops.unshift({ key, prefix, color, life: 1.4, count: 1 });
   pops.length = Math.min(3, pops.length);
 }
 
@@ -97,24 +97,24 @@ function pop(text, color = '#fff') {
 function event(e) {
   const [, k, x, y, a] = e; Sfx.play(k);
   if (k === 'go') resetEffects();
-  else if (k === 'load') { burst(x, y, 14, ['#ff9d2e', '#ffd84a', '#3a2c40'], 170, 180); pop('+' + C.COAL + tr(' 燃料'), '#ffd84a'); }
-  else if (k === 'dunk') { burst(x, y, 26, ['#ff9d2e', '#ffd84a', '#fff'], 260, 200); pop(tr('遠射入爐！'), '#9dffcf'); }
-  else if (k === 'catch') pop(tr('接到！'), '#a8ecff');
+  else if (k === 'load') { burst(x, y, 14, ['#ff9d2e', '#ffd84a', '#3a2c40'], 170, 180); pop(' 燃料', '#ffd84a', '+' + C.COAL); }
+  else if (k === 'dunk') { burst(x, y, 26, ['#ff9d2e', '#ffd84a', '#fff'], 260, 200); pop('遠射入爐！', '#9dffcf'); }
+  else if (k === 'catch') pop('接到！', '#a8ecff');
   else if (k === 'grab') { burst(x, y, 12, ['#fff', '#ffd84a'], 190, 40); }
-  else if (k === 'kit') { burst(x, y, 16, ['#7ddc5a', '#fff'], 180, 60); pop(tr('個籃補返好 +22'), '#b4ff9c'); }
-  else if (k === 'bird') { burst(x, y, 16, ['#fff', '#dfe6ee'], 220, 30, 8, 1); pop(tr('走啦！')); }
-  else if (k === 'hole') { burst(x, y, 14, ['#ff6b5a', '#fff'], 200); pop(tr('穿窿喇！跳上去補'), '#ffb0a0'); }
-  else if (k === 'patched') { burst(x, y, 14, ['#7ddc5a', '#fff'], 150); pop(tr('補好！'), '#b4ff9c'); }
-  else if (k === 'crash') { shake = 18; burst(x, y, 24, ['#a98a66', '#e8d6b8'], 300, 120, 10); pop(a ? tr('砰！撞山喇') : tr('砰！落得太快'), '#ffb0a0'); }
-  else if (k === 'bolt') { shake = 14; flash = .3; hatch = .28; pop(tr('劈中喇！快啲離開黑雲'), '#fff3a0'); }
+  else if (k === 'kit') { burst(x, y, 16, ['#7ddc5a', '#fff'], 180, 60); pop('個籃補返好 +22', '#b4ff9c'); }
+  else if (k === 'bird') { burst(x, y, 16, ['#fff', '#dfe6ee'], 220, 30, 8, 1); pop('走啦！'); }
+  else if (k === 'hole') { burst(x, y, 14, ['#ff6b5a', '#fff'], 200); pop('穿窿喇！跳上去補', '#ffb0a0'); }
+  else if (k === 'patched') { burst(x, y, 14, ['#7ddc5a', '#fff'], 150); pop('補好！', '#b4ff9c'); }
+  else if (k === 'crash') { shake = 18; burst(x, y, 24, ['#a98a66', '#e8d6b8'], 300, 120, 10); pop(a ? '砰！撞山喇' : '砰！落得太快', '#ffb0a0'); }
+  else if (k === 'bolt') { shake = 14; flash = .3; hatch = .28; pop('劈中喇！快啲離開黑雲', '#fff3a0'); }
   else if (k === 'rock') { shake = 12; burst(x, y, 24, ['#ff7a3c', '#5a3050'], 280, 80, 10); }
-  else if (k === 'deliver') { receipt = { offset: x, points: a, age: 0 }; pop(a > 1 ? tr('山羊送到農場！+3') : tr('送到！+1'), '#fff3a0'); }
+  else if (k === 'deliver') { receipt = { offset: x, points: a, age: 0 }; pop(a > 1 ? '山羊送到農場！+3' : '送到！+1', '#fff3a0'); }
   else if (k === 'scrape') { shake = Math.max(shake, 6); burst(-60, y, 10, ['#a98a66', '#e8d6b8'], 260, 60, 9); scrapeUntil = tm + 1.45; }
   else if (k === 'smash') { burst(x, y, 12, ['#b88a5a', '#e8c89a'], 200); }
-  else if (k === 'baa') pop(tr('咩～'), '#fff');
-  else if (k === 'butt') { burst(x, y, 10, ['#fff', '#ffd84a'], 220); pop(tr('頂你！'), '#ffd84a'); }
-  else if (k === 'pull') { rescued = { side: Math.sign(x), age: 0 }; pop(tr('拉返上嚟！'), '#b4ff9c'); }
-  else if (k === 'fall') pop((x < 0 ? tr('左邊') : tr('右邊')) + tr('跌咗出去！'), '#ffb0a0');
+  else if (k === 'baa') pop('咩～', '#fff');
+  else if (k === 'butt') { burst(x, y, 10, ['#fff', '#ffd84a'], 220); pop('頂你！', '#ffd84a'); }
+  else if (k === 'pull') { rescued = { side: Math.sign(x), age: 0 }; pop('拉返上嚟！', '#b4ff9c'); }
+  else if (k === 'fall') pop(x < 0 ? '左邊跌咗出去！' : '右邊跌咗出去！', '#ffb0a0');
   else if (k === 'gust') shake = 8;
   else if (k === 'emo') emotes[x] = { t: 2.6, k: a };
 }
@@ -361,14 +361,15 @@ function frame(s) {
   basketFront(W);
   for (const h of W.hooks) { const o = s.players.find(q => q.id === h.by); if (!o) continue; const m = o.p, ax = m.x + m.f * 14, ay = m.y - 36; g.lineWidth = 6; g.strokeStyle = INK; g.beginPath(); g.moveTo(ax, ay); g.lineTo(h.x, h.y); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff1d2'; g.stroke(); if (h.c) thing(h.c, h.x, h.y + 16); g.save(); g.translate(h.x, h.y); g.rotate(Math.atan2(h.uy, h.ux)); g.lineWidth = 10; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, 11, -1.9, 1.9); g.stroke(); g.lineWidth = 4.5; g.strokeStyle = '#dfe6f2'; g.stroke(); g.restore(); }
   for (const d of W.birds) gull({ ...d, lx: d.lx + (d.ex || 0), ly: d.ly + (d.ey || 0) });
-  if (s.aim) { const a = s.aim; g.lineWidth = 3; if (a.throw) { let { x, y, vx, vy } = a; for (let i = 0; i < 16; i++) { for (let q = 0; q < 3; q++) { vy += 1300 / 60; x += vx / 60; y += vy / 60; } g.globalAlpha = 1 - i / 18; ell(x, y, 6 - i * .2, 6 - i * .2, '#fff', 2.5); } } else { for (let i = 1; i < 12; i++) { g.globalAlpha = .75 - i * .045; ell(a.x + a.vx * i * 46, a.y + a.vy * i * 46, 4, 4, '#fff', 2); } if (a.lock) { g.globalAlpha = 1; g.lineWidth = 4; g.strokeStyle = '#ffcf33'; g.beginPath(); g.arc(a.x + a.lx, a.y + a.ly, 40 + Math.sin(tm * 8) * 4, 0, 7); g.stroke(); } } g.globalAlpha = 1; }
+  if (s.cues) SeatUI.trajectories(g, s.cues);
+  else if (s.aim) { const a = s.aim; g.lineWidth = 3; if (a.throw) { let { x, y, vx, vy } = a; for (let i = 0; i < 16; i++) { for (let q = 0; q < 3; q++) { vy += 1300 / 60; x += vx / 60; y += vy / 60; } g.globalAlpha = 1 - i / 18; ell(x, y, 6 - i * .2, 6 - i * .2, '#fff', 2.5); } } else { for (let i = 1; i < 12; i++) { g.globalAlpha = .75 - i * .045; ell(a.x + a.vx * i * 46, a.y + a.vy * i * 46, 4, 4, '#fff', 2); } if (a.lock) { g.globalAlpha = 1; g.lineWidth = 4; g.strokeStyle = '#ffcf33'; g.beginPath(); g.arc(a.x + a.lx, a.y + a.ly, 40 + Math.sin(tm * 8) * 4, 0, 7); g.stroke(); } } g.globalAlpha = 1; }
   if (!quiet && parts.length < 360 && Math.random() < dt * (W.blast ? 0 : 5) && W.fuel > 0) parts.push({ x: 0, y: -84, vx: 0, vy: -90, g: -10, r: 6, c: 'rgba(255,255,255,.5)', t: .7, l: .7 }); if (W.vent && !quiet && parts.length < 360) parts.push({ x: (Math.random() - .5) * 80, y: -534, vx: (Math.random() - .5) * 200, vy: -240, g: 0, r: 13, c: 'rgba(255,255,255,.7)', t: .5, l: .5 });
   parts = parts.filter(p => { p.t -= dt; if (p.t <= 0) return false; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = clamp(p.t / p.l * 1.6, 0, 1); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); return true; }); g.globalAlpha = 1;
   if (W.ph === 'play') railSignals(s.players, W.tilt);
   labels(s);
   g.rotate(-W.tilt);
   pops = pops.filter(p => (p.life -= dt) > 0);
-  if (s.ctx) { const p = s.me, no = s.ctx.k === 'no', t = (no || s.touch ? '' : s.pad ? 'F / X  ' : 'F  ') + Lang.action(W, s.ctx); g.font = `22px ${FONT}`; const w = g.measureText(t).width + 30, x = p.x * Math.cos(W.tilt) - p.y * Math.sin(W.tilt), y = 72; box(x - w / 2, y, w, 40, 11, no ? '#6b6078' : INK, 4, no ? '#b0a6bc' : '#ffcf33'); txt(t, x, y + 21, 22, no ? '#eee' : '#ffe9a0', 'center', null); }
+  if (s.ctx && !s.cues) { const p = s.me, no = s.ctx.k === 'no', t = (no || s.touch ? '' : s.pad ? 'X  ' : 'F  ') + Lang.action(W, s.ctx); g.font = `22px ${FONT}`; const w = g.measureText(t).width + 30, x = p.x * Math.cos(W.tilt) - p.y * Math.sin(W.tilt), y = 72; box(x - w / 2, y, w, 40, 11, no ? '#6b6078' : INK, 4, no ? '#b0a6bc' : '#ffcf33'); txt(t, x, y + 21, 22, no ? '#eee' : '#ffe9a0', 'center', null); }
   if (hatch > 0) { for (const [w, q] of [[18, 'rgba(170,190,255,.7)'], [7, '#fff']]) { g.lineWidth = w; g.strokeStyle = q; g.beginPath(); let x = 60, y = -640; g.moveTo(x, y); for (let i = 0; i < 8; i++) g.lineTo(x = (rnd(i, Math.floor(tm * 30), 1, 2) - .5) * 160 * (1 - i / 9), y += 76); g.stroke(); } }
   g.restore(); if (W.ph === 'play') guide(W, s, L, R, B); g.restore();
   if (flash > 0) { g.fillStyle = `rgba(240,240,255,${flash * 2})`; g.fillRect(0, 0, view.w, view.h); }
@@ -447,7 +448,7 @@ function hudIn(W, hint, w, h, L, gl, endless, t) {
   }
   pops.forEach((p, i) => {
     g.globalAlpha = Math.min(1, p.life * 3);
-    const text = p.text + (p.count > 1 ? ' ×' + p.count : '');
+    const text = p.prefix + tr(p.key) + (p.count > 1 ? ' ×' + p.count : '');
     const y = (slim ? 370 : 170) + i * 37;
     txt(text, 24, y, 25, p.color, 'left');
   });
