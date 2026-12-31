@@ -83,3 +83,50 @@ test('burner work delegates cargo and distress calls do not', () => {
   assert.equal(w.P.p0.coverUntil, 2 * G.C.SEG);
   assert.equal(shoots(w), true);
 });
+
+function restore(w) {
+  const snapshot = JSON.parse(JSON.stringify(G.pack(w)));
+  const restored = G.unpack(snapshot);
+  restored.pos = w.pos;
+  return restored;
+}
+
+test('restored crew covers a workstation even after its operator steps away', () => {
+  const w = crew();
+  Object.assign(w.pos.p0, {x: 0, use: true});
+  G.stepWorld(w, w.pos, 1 / 60);
+  w.pos.p0.use = false;
+  const next = restore(w);
+  assert.equal(next.P.p0.coverUntil, 2 * G.C.SEG);
+  assert.equal(next.P.p0.fallId, 0);
+  assert.equal(shoots(next), true);
+  next.b.x = next.P.p0.coverUntil;
+  G.stepWorld(next, next.pos, 1 / 60);
+  assert.equal(restore(next).P.p0.coverUntil, 0);
+});
+
+test('flight order and freight assignment survive a fall without shifting rescue priority', () => {
+  const w = crew(2);
+  call(w);
+  G.act(w, 'p0', [0, 'fall', 240, 80]);
+  const next = restore(w);
+  assert.equal(next.call.k, w.call.k);
+  assert.equal(next.call.t, w.call.t);
+  assert.ok(Math.abs(next.call.h - w.call.h) <= .05);
+  assert.equal(next.P.p0.fallId, w.P.p0.fallId);
+  assert.equal(next.P.p0.coverUntil, 2 * G.C.SEG);
+  assert.equal(next.P.p1.coverUntil, 0);
+  G.startRun(next, 3, 0);
+  assert.equal(restore(next).P.p0.coverUntil, 0);
+  assert.ok(!restore(next).call);
+});
+
+test('old snapshots and invalid cover fields never assign a permanent helper', () => {
+  const snapshot = G.pack(crew());
+  assert.equal(snapshot.P.p0.length, 13);
+  assert.equal(G.unpack(snapshot).P.p0.coverUntil, 0);
+  for (const value of [Infinity, -1, 1.5, '2', 9999]) {
+    snapshot.P.p0[14] = value;
+    assert.equal(G.unpack(snapshot).P.p0.coverUntil, 0);
+  }
+});

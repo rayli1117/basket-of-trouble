@@ -294,17 +294,27 @@ function pack(W) {
   for (const q in W.P) {
     const p = W.P[q], hang = p.hang ? Math.max(.1, R1(p.hang)) : 0;
     P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), hang, p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)];
-    if (hang) P[q].push(p.fallId || 0);
+    // Keep the rescue event at index 13 even when only freight cover is active.
+    const cover = !p.bot && p.coverUntil > W.b.x;
+    if (hang || cover) P[q].push(hang ? p.fallId || 0 : 0);
+    if (cover) P[q].push(p.coverUntil / C.SEG);
   }
   return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k])), P, i: W.items.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]), a: W.fall.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]),
+    call: W.call && [W.call.k, R3(W.call.t), R1(W.call.h)],
     g: Object.keys(W.gone).map(Number), u: W.birds.map(o => [o.id, R(o.lx), R(o.ly), R(o.tx), R(o.ty), R1(o.p), o.dead]), k: W.hooks.map(h => [h.by, R(h.x), R(h.y), R3(h.ux), R3(h.uy), R(h.d), h.back, KI.indexOf(h.c)]), o: W.holes.map(h => [h.id, R(h.x), R3(h.p)]), q: W.rocks.map(o => [o.id, R(o.x), R(o.y), R(o.vy)]), e: W.ev, w: W.why };
 }
 const arr = v => Array.isArray(v) ? v : [], rows = (v, n = 24) => arr(v).slice(0, n).filter(Array.isArray).map(r => r.map(x => num(x)));
 function unpack(a) {   // everything from the network is coerced, never trusted
   if (!a || typeof a !== 'object') return null; const W = newWorld(num(a.d), clamp(num(a.l) | 0, 0, LEVELS.length - 1)), b = arr(a.b);
   W.run = num(a.r); W.ph = ['lobby', 'play', 'over', 'win'].includes(a.h) ? a.h : 'lobby'; W.b = { x: num(b[0]), y: num(b[1]), vx: num(b[2]), vy: num(b[3]) }; F.forEach((k, i) => W[k] = num(arr(a.f)[i], W[k]));
-  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) }; }
+  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) };
+    const end = p[14];
+    W.P[q].coverUntil = !W.P[q].bot && Number.isSafeInteger(end) && end > 0 && end <= LEVELS[W.lv].len + 1 && end * C.SEG > W.b.x ? end * C.SEG : 0;
+  }
   const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]), by: '', a: 9 }); W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
+  if (Array.isArray(a.call) && [0, 1, 2].includes(a.call[0]) && Number.isFinite(a.call[1]) && Number.isFinite(a.call[2])) {
+    W.call = { k: a.call[0], t: a.call[1], h: a.call[2] };
+  }
   for (const k of arr(a.g).slice(0, 80)) W.gone[num(k)] = 1; W.birds = rows(a.u).map(r => ({ id: r[0], lx: num(r[1]), ly: num(r[2]), tx: num(r[3]), ty: num(r[4]), p: num(r[5]), dead: num(r[6]), vy: 0 }));
   W.hooks = arr(a.k).slice(0, 4).filter(Array.isArray).map(r => ({ by: String(r[0]), x: num(r[1]), y: num(r[2]), ux: num(r[3]), uy: num(r[4]), d: num(r[5]), back: num(r[6]), c: KI[num(r[7])] || '' }));
   W.holes = rows(a.o).map(r => ({ id: r[0], x: num(r[1]), p: num(r[2], 1) })); W.rocks = rows(a.q).map(r => ({ id: r[0], x: num(r[1]), y: num(r[2]), vy: num(r[3]) }));
