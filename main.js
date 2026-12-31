@@ -20,7 +20,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = MAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-function press(k) { keys[k] = true; if (k === 'j') jumpEdge = true; if (k === 'd') dropEdge = true; if (k === 'a') shoot(); if (k === 'u') { const c = ctx(); if (c && !c.hold && c.k !== 'no') doAct('use'); } }
+function press(k) { keys[k] = true; if (k === 'j') jumpEdge = true; if (k === 'd') dropEdge = true; if (k === 'a') shoot(); if (k === 'u') { const c = ctx(); if (c && !c.hold && c.k !== 'no') doAct('use', c.k, c.q ?? c.i); } }
 const ctx = () => mine() && !body.hang ? G.context(W, myId, body.x, body.y) : null;
 function aimDir() {
   if (mouse.live && !isTouch) { const p = R.toLocal(mouse.x, mouse.y, dispB(), W.tilt), dx = p.x - body.x, dy = p.y - (body.y - 36), l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; }

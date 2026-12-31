@@ -107,10 +107,20 @@ const goals = W => { const n = crew(W); return [0, Math.round(3 + n * 1.5), Math
 const dist = W => Math.max(0, Math.floor(W.b.x / 20)), total = W => LEVELS[W.lv].len * C.SEG / 20;
 const perchHole = (W, x, y) => W.holes.find(h => Math.abs(y + 128) < 14 && Math.sign(h.x) === Math.sign(x) && Math.abs(x) > 60);
 
+// One shared ordering for the interaction prompt, host and bot assignments.
+function hangingCrew(W) {
+  return Object.keys(W.P).filter(q => W.P[q].hang).sort((a, b) => {
+    const x = W.P[a], y = W.P[b];
+    return x.bot - y.bot || x.hang - y.hang || x.slot - y.slot;
+  });
+}
 /* What F would do right here. The page shows it as the prompt; the host acts on it. */
 function context(W, id, x, y) {
   const m = W.P[id]; if (!m || m.hang || W.ph !== 'play') return null;
-  if (Math.abs(x) > 130 && y > -60) for (const q in W.P) if (q !== id && W.P[q].hang && Math.sign(W.P[q].hx) === Math.sign(x)) return { k: 'pull', q, t: '拉' + W.P[q].n + '上嚟' };
+  if (Math.abs(x) > 130 && y > -60) {
+    const q = hangingCrew(W).find(q => Math.sign(W.P[q].hx) === Math.sign(x));
+    if (q) return { k: 'pull', q, t: '拉' + W.P[q].n + '上嚟' };
+  }
   if (perchHole(W, x, y)) return { k: 'patch', hold: 1, t: '㩒住補窿' };
   if (Math.abs(x) < 44 && y > -40) {
     if (m.carry === 'coal' && W.fuel < 84) return { k: 'load', t: '入煤' };
@@ -134,6 +144,8 @@ function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
     return;
   }
   if (k !== 'use') return; const c = context(W, id, x, y); if (!c) return;
+  // Another player may have completed the interaction before this input arrived.
+  if (a[4] !== undefined && (a[4] !== c.k || a[5] !== (c.q ?? c.i))) return;
   if (c.k === 'pull') { const p = W.P[c.q]; p.hang = 0; p.rs++; m.s[3]++; ev(W, 'pull', x, y); }
   else if (c.k === 'load') { m.carry = ''; W.fuel = Math.min(100, W.fuel + C.COAL); ev(W, 'load', 0, -40); }
   else if (c.k === 'pick') { const i = W.items.findIndex(o => o.id === c.i); if (i >= 0) { m.carry = W.items[i].k; W.items.splice(i, 1); ev(W, m.carry === 'goat' ? 'baa' : 'pick', x, y); } }
@@ -275,6 +287,23 @@ function plan(W) {   // best altitude for the next stretch: fast wind, no rock, 
 }
 function heed(W) { let g = 0; for (let d = 0; d <= 1000; d += 100) g = Math.max(g, ground(W, W.b.x + d) + 170); const c = W.call, on = c && c.k < 2 && W.T >= c.t && W.T - c.t < 9; return Math.max(g, on ? Math.min(c.h, 1420) : Math.min(-W.b.y, 1420)); }
 const nextV = W => { const s = Math.floor(W.b.x / C.SEG); for (let i = s; i <= s + 1; i++) { const v = seg(W, i).village; if (v && v.x + v.w > W.b.x) return v.x - W.b.x; } return 1e9; };
+// Send one available bot per occupied rail. Seat order breaks distance ties.
+function rescueSide(W, id, bots) {
+  const hanging = hangingCrew(W);
+  if (!hanging.length) return 0;
+  const available = bots.filter(q => {
+    const p = W.pos?.[q];
+    return p && !p.hang && !W.P[q].hang && !(p.stun > 0);
+  });
+  for (const side of new Set(hanging.map(q => Math.sign(W.P[q].hx)))) {
+    if (!available.length) break;
+    const distance = q => Math.abs(W.pos[q].x - side * 160);
+    const nearest = available.reduce((a, b) => distance(b) < distance(a) ? b : a);
+    if (nearest === id) return side;
+    available.splice(available.indexOf(nearest), 1);
+  }
+  return 0;
+}
 function think(W, id, p, mem, dt) {
   const m = W.P[id], inp = { l: 0, r: 0, d: 0, j: 0, jh: 1 }, out = []; let use = false; mem.cd = (mem.cd || 0) - dt; mem.re = (mem.re || 0) - dt;
   if (!m || m.hang || W.ph !== 'play' || p.stun > 0) return { inp, out, use };
@@ -282,10 +311,15 @@ function think(W, id, p, mem, dt) {
   if (mem.re <= 0) { mem.re = .35; mem.h = Object.keys(W.P).some(q => q !== id && !W.P[q].bot) ? heed(W) : plan(W); }
   const ids = Object.keys(W.P).sort((a, b) => W.P[a].slot - W.P[b].slot), bots = ids.filter(q => W.P[q].bot || q === id), rank = bots.indexOf(id), pilot = rank === 0, n = ids.length, others = q => (W.pos || {})[q];
   const taken = x => ids.some(q => q !== id && others(q) && others(q).use && Math.abs(others(q).x - x) < 50);
-  const c = context(W, id, p.x, p.y), hung = ids.find(q => q !== id && W.P[q].hang), err = mem.h + W.b.y, slack = (err + W.b.vy * 1.9) / 60;   // slack>0: need to climb
+  const c = context(W, id, p.x, p.y), side = rescueSide(W, id, bots), err = mem.h + W.b.y, slack = (err + W.b.vy * 1.9) / 60;   // slack>0: need to climb
   /* With a person aboard, choosing the altitude is their job: bots only follow calls and keep off the rocks. */
   const human = ids.some(q => q !== id && !W.P[q].bot), call = human && W.call && W.T - W.call.t < 9 && W.T >= W.call.t ? W.call : null;
-  if (hung && rank === 0 || c && c.k === 'pull') { if (go(Math.sign(W.P[hung].hx) * 190)) act('use'); return { inp, out, use }; }
+  if (side) {
+    if (p.on === 'p') inp.d = 1;
+    if (c?.k === 'pull' && Math.sign(p.x) === side) act('use', 'pull', c.q);
+    else go(side * 160);
+    return { inp, out, use };
+  }
   if (m.carry === 'coal' && W.fuel < 84) { if (go(0, 20)) act('use'); return { inp, out, use }; }
   if (pilot && W.fuel > 0 && !taken(0) && -W.b.y - Math.max(ground(W, W.b.x), ground(W, W.b.x + 350)) < 110 && W.b.vy > -60) { if (go(0, 24)) use = true; return { inp, out, use }; }   // about to touch down: nothing else matters
   if (m.carry === 'box' || m.carry === 'goat') { const v = overVillage(W); const sd = mem.sd || (mem.sd = Math.random() < .5 ? -1 : 1); if (nextV(W) < 1100 || v) { const l = landing(W, sd * 170, -44, sd * 524, -367); p.f = sd; if (l && l.ok) { if (go(sd * 170, 30)) act('fire', sd, -.7); return { inp, out, use }; } } if (nextV(W) < 1100) { go(sd * 170, 30); if (!pilot || n > 1) return { inp, out, use }; } else if (W.items.length < 12) { if (go((rank % 2 ? -1 : 1) * 90, 30)) act('use'); return { inp, out, use }; } }
