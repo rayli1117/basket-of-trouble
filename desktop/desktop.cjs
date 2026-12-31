@@ -4,9 +4,13 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 
 const origin = 'basket://game/';
-const files = new Map([
-  'index.html', 'sim.js', 'net.js', 'audio.js', 'render.js', 'main.js', 'vendor/peerjs.min.js'
-].map(file => [origin + file, file]));
+// Only the build-generated map is addressable. Never serve the app directory.
+const files = new Map(require('./resources.json').map(file => {
+  if (!/^(?:index\.html|(?:vendor\/)?[a-zA-Z0-9_-]+(?:\.min)?\.js)$/.test(file)) {
+    throw new Error('Invalid desktop resource');
+  }
+  return [origin + file, file];
+}));
 const policy = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:", "connect-src https://0.peerjs.com wss://0.peerjs.com",

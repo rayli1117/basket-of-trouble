@@ -20,6 +20,12 @@ python3 desktop/build.py win32
 
 Linux 需要圖形環境、Chromium 所需系統函式庫、可用的使用者命名空間沙箱，以及繁體中文字型。使用一般使用者執行。若系統政策禁止沙箱，請改用支援的測試主機。Windows 交叉建置後仍須原生驗證。公開發行前另需審核授權、品牌資訊、簽署與平台相容性。
 
+## 資源驗證
+
+建置前會檢查網頁腳本順序與檔案是否齊全。新增一般腳本時，請同步更新 `desktop/build.py` 的 `SCRIPTS`。同機合作版本有 `input.js` 時，網頁也必須在 `main.js` 前載入它。動態載入的 PeerJS 列在 `LAZY`。建置程式用同一份清單複製檔案並產生 `resources/app/resources.json`，桌面協定只提供清單中的遊戲資源。授權檔與程式設定不對網頁開放。
+
+執行 `python3 -m unittest discover -s desktop` 即可離線測試資源檢查，無需下載 Electron。
+
 ## 離線與安全
 
 選「自己開波」即可離線遊玩。桌面副本移除外部字型連結並停用拼字字典下載。名稱、角色、關卡、星數、最遠距離及音效沿用遊戲本身的 localStorage，存於 Electron 預設使用者資料目錄下的獨立設定檔。瀏覽器存檔不會自動匯入。

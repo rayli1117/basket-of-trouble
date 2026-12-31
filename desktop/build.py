@@ -1,6 +1,7 @@
 """Build a clean portable x64 directory from a verified Electron release."""
 import argparse
 import hashlib
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import shutil
@@ -17,6 +18,60 @@ SHA256 = {
 }
 PEER = "7604d8c31bec4f134b0d15c2d80b1d095ea18af005354f439f14291fcd7b4168"
 FONT = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+Marker+Gothic&display=swap">'
+
+
+# Reviewed classic scripts, in load order. input.js joins the sequence with
+# couch co-op. PeerJS is requested lazily by net.js, never at offline startup.
+SCRIPTS = ("sim.js", "net.js", "audio.js", "hints.js", "render.js", "input.js", "main.js")
+LAZY = ("vendor/peerjs.min.js",)
+
+
+class GameHTML(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.scripts = []
+        self.in_script = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            if len(attrs) != 1 or attrs[0][0] != "src" or not attrs[0][1]:
+                raise SystemExit("Expected a local classic script with only src")
+            self.scripts.append(attrs[0][1])
+            self.in_script = True
+        elif tag == "base" or (tag == "link" and dict(attrs).get("href") != "data:,"):
+            raise SystemExit(f"Unexpected desktop resource: {tag}")
+
+    def handle_startendtag(self, tag, attrs):
+        if tag == "script":
+            raise SystemExit("Script tags require an explicit closing tag")
+        super().handle_startendtag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
+
+    def handle_data(self, data):
+        if self.in_script and data.strip():
+            raise SystemExit("Inline scripts are not allowed")
+
+
+def game_files(root):
+    html = (root / "index.html").read_text(encoding="utf8")
+    if html.count(FONT) != 1:
+        raise SystemExit("Recheck external font dependencies in index.html")
+    html = html.replace(FONT, "")
+    page = GameHTML()
+    page.feed(html)
+    page.close()
+    expected = [s for s in SCRIPTS if s != "input.js" or (root / s).exists()]
+    if page.in_script or page.scripts != expected:
+        raise SystemExit(f"Review desktop scripts and order: expected {expected}, got {page.scripts}")
+    files = ["index.html", *page.scripts, *LAZY]
+    for name in files:
+        path = root / name
+        if not path.is_file() or path.resolve() != root.resolve() / name:
+            raise SystemExit(f"Missing or linked game resource: {name}")
+    return html, files
 
 
 def digest(file):
@@ -43,6 +98,7 @@ def runtime(target, offline):
 
 
 def build(target, offline):
+    html, files = game_files(ROOT)
     archive, url = runtime(target, offline)
     if digest(ROOT / "vendor/peerjs.min.js") != PEER:
         raise SystemExit("Review PeerJS version and licenses before changing the pin")
@@ -67,13 +123,14 @@ def build(target, offline):
         (game / "vendor").mkdir(parents=True)
         for name in ("desktop.cjs", "package.json"):
             shutil.copyfile(HERE / name, app / name)
-        for name in ("sim.js", "net.js", "audio.js", "render.js", "main.js",
-                     "vendor/peerjs.min.js", "vendor/peerjs.LICENSE"):
-            shutil.copyfile(ROOT / name, game / name)
-        html = (ROOT / "index.html").read_text(encoding="utf8")
-        if html.count(FONT) != 1:
-            raise SystemExit("Recheck external font dependencies in index.html")
-        (game / "index.html").write_text(html.replace(FONT, ""), encoding="utf8", newline="\n")
+        # Generate the protocol map from exactly the resources we stage.
+        (game / "index.html").write_text(html, encoding="utf8", newline="\n")
+        for name in files:
+            if name != "index.html":
+                shutil.copyfile(ROOT / name, game / name)
+        shutil.copyfile(ROOT / "vendor/peerjs.LICENSE", game / "vendor/peerjs.LICENSE")
+        (app / "resources.json").write_text(json.dumps(files, indent=2) + "\n",
+                                            encoding="utf8", newline="\n")
 
         shutil.copytree(HERE / "notices", stage / "notices")
         shutil.copyfile(HERE / "SOURCES.md", stage / "SOURCES.md")

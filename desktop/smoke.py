@@ -37,10 +37,14 @@ def launch(chromium, executable, profile):
             page.set_default_timeout(10000)
             page.wait_for_selector("#solo")
             assert page.url == "basket://game/index.html"
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
             ctx.set_offline(True)
             page.reload()
             page.wait_for_selector("#solo")
+            assert page.evaluate("typeof flightHint === 'function' && !!window.DEBUG")
             yield page
+            assert not errors, errors
             page.close()
             assert process.wait(timeout=10) == 0
         finally:
@@ -60,6 +64,9 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         wait_until(page, "DEBUG.W.ph === 'play' && DEBUG.W.T > .4")
         assert page.evaluate("DEBUG.W.lv === 1 && Object.keys(DEBUG.W.P).length === 2")
         assert page.evaluate("!window.Peer && performance.getEntriesByType('resource').every(r => !/^https?:/.test(r.name))")
+        # Exercise the lazy protocol entry without contacting a signalling server.
+        page.add_script_tag(url="basket://game/vendor/peerjs.min.js")
+        assert page.evaluate("typeof Peer === 'function'")
         page.click("#snd2")
         assert page.evaluate("!Sfx.on")
         page.keyboard.down("d")
