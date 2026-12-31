@@ -39,7 +39,7 @@ function flightHint(W, s, scraping) {
     return en ? launch + ': Hook yellow balloons for coal!' : '冇燃料！用' + fire + '鉤黃色氣球';
   }
   if (scraping) return en ? 'Scraping! ' + stove : '拖地喇！' + stove;
-  if (G.inCloud(W, W.b.x, W.b.y - 150)) return en ? 'Thundercloud! Rise or drop now!' : '雷雲！快啲升高或者下降';
+  if (!W.shield && G.inCloud(W, W.b.x, W.b.y - 150)) return en ? 'Thundercloud! Rise or drop now!' : '雷雲！快啲升高或者下降';
   if (k === 'patch') return en ? 'Hold ' + interact + ' to patch!' : '㩒住' + use + ' 補窿！';
   if (W.b.x - W.storm < 930) return en ? 'Storm! Find a green tailwind!' : '避風暴！搵綠色順風層';
   if (m.carry === 'coal' && W.fuel < 84) return stove;

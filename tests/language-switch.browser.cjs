@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
       window.alertsDrawn = [];
       const draw = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
-        if (/跌咗出去|Overboard/.test(text)) alertsDrawn.push([document.documentElement.lang, text]);
+        if (/跌咗出去|Overboard|風車泵/.test(text)) alertsDrawn.push([document.documentElement.lang, text]);
         return draw.call(this, text, ...args);
       };
     });
@@ -48,6 +48,46 @@ const assert = require('node:assert/strict');
     assert.equal(await page.inputValue('#name'), '飛行員44');
     await page.reload({waitUntil:'domcontentloaded'});
     assert.equal(await page.inputValue('#name'), '飛行員44');
+    // Repaint a live frame copy with route events. The simulation stays untouched.
+    await page.click('#lvA4');
+    await page.click('#solo');
+    await page.waitForFunction(() => DEBUG.W.ph === 'play');
+    const labels = await page.evaluate(async () => {
+      const frame = R.frame;
+      const state = await new Promise(resolve => {
+        R.frame = current => { R.frame = frame; frame(current); resolve(structuredClone(current)); };
+      });
+      const w = state.W, g = document.querySelector('#c').getContext('2d');
+      const draw = g.fillText, text = [];
+      g.fillText = function (t, ...args) { text.push(t); return draw.call(this, t, ...args); };
+      try {
+        w.holes = [{x:-140, p:0}];
+        w.job = {kind:'pump', a:1, b:0, left:12};
+        R.event([1,'pump',0,-110,23]);
+        R.event([2,'deflect',0,0,0]);
+        R.event([3,'relay',0,-110]);
+        frame(state);
+        w.job = {kind:'relay', a:0, b:0, left:11};
+        w.vent = true;
+        frame(state);
+        w.job.a = 1;
+        w.blast = true;
+        frame(state);
+        w.job = null;
+        w.shield = 15;
+        frame(state);
+      } finally { delete g.fillText; }
+      return text;
+    });
+    for (const label of ['Pump +23 fuel', 'Rock smashed!', 'Shield on!', 'Step on both pads',
+      'Stop venting, burn', 'Stop burning, vent', 'Shield  15s', 'Left tear']) {
+      assert(labels.includes(label), label);
+    }
+    assert.deepEqual(labels.filter(t => /\p{Script=Han}/u.test(t)), []);
+    await page.keyboard.press('Escape');
+    await page.click('#menuLanguage');
+    await page.waitForFunction(() => alertsDrawn.some(([lang,text]) => lang === 'zh-HK' && text === '風車泵 +23 燃料'));
+    console.log('Pump, shield, deflection and repair prompts translated, including active fuel amounts.');
     assert.deepEqual(errors, []);
     console.log('Right-rail alert retranslated during play. Generated and custom names preserved.');
   } finally { await browser.close(); }
