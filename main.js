@@ -15,8 +15,8 @@ const MAP = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyS: 'd', 
 const playing = () => inGame && !menuOpen && ['lobby', 'play'].includes(W.ph), mine = () => W.P[myId];
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; Sfx.start();
-  if (e.code === 'Escape' && inGame) return toggleMenu();
-  if (/^Digit[1-4]$/.test(e.code) && inGame) return doAct('emo', +e.code[5] - 1);
+  if (e.code === 'Escape' && inGame && !e.repeat) return toggleMenu();
+  if (/^Digit[1-4]$/.test(e.code) && playing()) return doAct('emo', +e.code[5] - 1);
   const k = MAP[e.code]; if (!k || !playing()) return; if (e.target.tagName === 'BUTTON') e.target.blur(); e.preventDefault(); if (!e.repeat) { if (k === 'a') mouse.live = false; press(k); }
 });
 addEventListener('keyup', e => { const k = MAP[e.code]; if (k) keys[k] = false; });
@@ -241,7 +241,7 @@ function draw(now) {
   requestAnimationFrame(draw); pads.frame(); const dt = clamp((now - painted) / 1000, 0, .05); painted = now; if (now > last) advance(now);
   const b = dispB(), players = [], m = mine(); if (inGame) { for (const id in W.P) { const p = bodyOf(id); if (p) players.push({ id, p, m: W.P[id] }); } } else { b.y += Math.sin(clock) * 6 - 60; for (let i = 0; i < 4; i++) players.push({ id: i, p: { ...G.newBody(), x: [-165, -70, 75, 160][i], f: i < 2 ? 1 : -1 }, m: { slot: i, n: '', sk: i, carry: i === 1 ? 'box' : '' } }); }
   let aim = null; if (playing() && m && !body.hang && W.ph === 'play') { const a = aimDir(), x = body.x, y = body.y - (m.carry ? 44 : 34); if (m.carry) aim = { throw: 1, x, y, vx: a.x * 640, vy: a.y * 640 }; else if (mouse.live && !isTouch || a.lock) aim = { x, y, vx: a.x, vy: a.y, lock: a.lock, lx: a.lx, ly: a.ly }; }
-  R.frame({ W, b, me: body, players, ctx: playing() && W.ph === 'play' ? ctx() : null, aim, t: clock, dt, touch: isTouch, menu: !inGame || W.ph === 'lobby' });
+  R.frame({ W, b, me: body, players, ctx: playing() && W.ph === 'play' ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch, menu: !inGame || W.ph === 'lobby' });
 }
 /* A hidden tab stops painting, but the host must keep flying for everyone else. */
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { setInterval(() => { if (document.hidden) advance(performance.now()); }, 250); }
@@ -254,7 +254,12 @@ const busy = s => { $('msg').textContent = s; };
 function face(k, size = 52) { const c = el('canvas', 'face'); c.width = c.height = 120; c.style.width = c.style.height = size + 'px'; R.portrait(c, k); return c; }
 const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 function levels(box, can) { box.replaceChildren(); LEVELS.forEach((L, i) => { const b = el('button', 'lv'); b.id = box.id + i; b.append(el('b', '', L.n), el('small', '', i < 5 ? starText(num(stars[i])) : best ? '最遠 ' + best + ' 米' : '無盡')); b.title = L.d; b.setAttribute('aria-pressed', String(i === level)); b.disabled = !can; b.onclick = () => { level = i; store.set('level', i); if (inGame) W.lv = i; else W = G.newWorld(7, i); ui(); }; box.append(b); }); }
+let helpRun;
 function ui() {
+  // A remote finish or restart must also release the guest's controls.
+  if (!inGame || W.run !== helpRun || !['play', 'lobby'].includes(W.ph)) menuOpen = false;
+  document.body.classList.toggle('help', menuOpen);
+  $('liveNotice').hidden = !net;
   lastKey = uiKey(); const ph = W.ph; if (inGame && !host) level = W.lv;
   $('title').hidden = inGame; $('room').hidden = !(inGame && ph === 'lobby'); $('end').hidden = !(inGame && ['over', 'win'].includes(ph)); $('menu').hidden = !menuOpen;
   document.body.classList.toggle('playing', inGame && ['lobby', 'play'].includes(ph)); document.body.classList.toggle('touch', isTouch);
@@ -268,11 +273,18 @@ function ui() {
     const win = ph === 'win', e5 = W.lv === 5, gl = G.goals(W); $('endT').textContent = win ? '到埗喇！' : e5 ? '旅程完結' : '冧籃喇…'; $('endS').textContent = win ? starText(W.stars) : e5 ? G.dist(W) + ' 米' : starText(0);
     $('endN').textContent = win ? `送到 ${W.score} 件貨，用咗 ${Math.round(W.go)} 秒。` + (W.stars < 2 ? `送夠 ${gl[1]} 件有兩粒星。` : W.stars < 3 ? `送夠 ${gl[2]} 件有三粒星。` : '全滿分！') : `${W.why || '撞壞咗個籃'}。送到 ${W.score} 件貨，飛咗 ${G.dist(W)} 米。`; if (newBest) $('endN').textContent += ' 新紀錄！';
     const t = $('stats'); t.replaceChildren(); const h = el('tr'); for (const s of ['', '噴火秒', '鉤中', '送貨', '救人', '跌落']) h.append(el('th', '', s)); t.append(h);
-    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', p.n); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
+    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', 'P' + (p.slot + 1) + ' ' + (p === mine() ? '你' : p.n)); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
     $('next').hidden = !(host && win && W.lv < 4); $('again').hidden = !host; $('toroom').hidden = !(host && net); $('waitend').hidden = host;
   }
 }
-function toggleMenu() { menuOpen = !menuOpen; releaseInput(); ui(); }
+function toggleMenu() {
+  if (!['play', 'lobby'].includes(W.ph)) return;
+  helpRun = W.run;
+  menuOpen = !menuOpen;
+  releaseInput();
+  ui();
+  if (menuOpen) $('resume').focus({ preventScroll: true });
+}
 $('name').value = me.n; $('name').addEventListener('input', e => { me.n = e.target.value.trim().slice(0, 10) || '飛行員'; store.set('name', me.n); });
 R.init(cv);
 ['柴犬', '貓', '青蛙', '企鵝'].forEach((n, i) => { const b = el('button', 'skin'); b.id = 'skin' + i; b.append(face(i), el('span', '', n)); b.setAttribute('aria-pressed', String(me.sk === i)); b.onclick = () => { me.sk = i; store.set('skin', i); document.querySelectorAll('.skin').forEach((x, j) => x.setAttribute('aria-pressed', String(i === j))); }; $('skins').append(b); });
