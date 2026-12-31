@@ -134,7 +134,7 @@ function labels(s) {
     const mine = p === s.me, col = COL[m.slot], call = emotes[m.slot];
     const x = p.hang ? p.x + Math.sign(p.x) * 26 : p.x;
     const head = (p.hang ? 96 : p.y) - (m.carry ? 130 : 90);
-    const caption = 'P' + (m.slot + 1) + ' ' + (mine ? '你' : Array.from(m.n).slice(0, 6).join(''));
+    const caption = m.localSeat ? m.n : 'P' + (m.slot + 1) + ' ' + (mine ? '你' : Array.from(m.n).slice(0, 6).join(''));
     g.font = '20px ' + FONT;
     const width = Math.min(164, g.measureText(caption).width + 20);
     const w = call ? Math.max(width, 112) : width;
