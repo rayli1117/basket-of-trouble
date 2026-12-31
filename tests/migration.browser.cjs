@@ -1,12 +1,13 @@
-// Play through a whole round using the production page and local tab transport.
+// Play through a whole round using the production page and selected transport.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
-const url = (process.env.GAME_URL || 'http://localhost:3210/') + '?net=local';
+const home = process.env.GAME_URL || 'http://localhost:3210/';
 
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
   try {
     const context = await browser.newContext({viewport: {width: 1100, height: 700}});
+    const url = await require('./room-url.cjs')(context, home);
     const errors = [];
     context.on('page', p => {
       p.setDefaultTimeout(12000);
