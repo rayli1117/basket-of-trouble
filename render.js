@@ -27,7 +27,13 @@ const pop = (x, y, s, c = '#fff', size = 30) => pops.push({ x, y, s, c, size, t:
 /* World events -> sparkles, words and sound. Particles live in basket space. */
 function event(e) {
   const [, k, x, y, a] = e; Sfx.play(k);
-  if (k === 'load') { burst(x, y, 14, ['#ff9d2e', '#ffd84a', '#3a2c40'], 170, 180); pop(x, y - 60, '+' + C.COAL + ' 燃料', '#ffd84a'); }
+  if (k === 'pump' || k === 'relay') {
+    const pump = k === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
+    Sfx.play('patched');
+    burst(x, y, 22, [color, '#fff'], 210, 150);
+    pop(x, y - 40, pump ? (a ? '風車泵 +' + a + ' 燃料' : '燃料已滿！') : '防雷罩開咗！', color, 36);
+  }
+  else if (k === 'load') { burst(x, y, 14, ['#ff9d2e', '#ffd84a', '#3a2c40'], 170, 180); pop(x, y - 60, '+' + C.COAL + ' 燃料', '#ffd84a'); }
   else if (k === 'dunk') { burst(x, y, 26, ['#ff9d2e', '#ffd84a', '#fff'], 260, 200); pop(x, y - 70, '遠射入爐！', '#9dffcf', 38); }
   else if (k === 'catch') pop(x, y - 40, '接到！', '#a8ecff');
   else if (k === 'grab') { burst(x, y, 12, ['#fff', '#ffd84a'], 190, 40); }
@@ -186,6 +192,14 @@ function frame(s) {
   for (const o of W.items) thing(o.k, o.x + (o.ex || 0), o.y + (o.ey || 0), o.y < -8 ? tm * 5 : 0, (o.k === 'goat' && o.vx < 0) ? 1 : 1);
   for (const q of s.players) if (q.p !== s.me) player(q.p, q.m, false); const mq = s.players.find(q => q.p === s.me); if (mq) player(mq.p, mq.m, true);
   basketFront(W);
+  if (W.ph === 'play' && W.job?.kind === 'pump') {
+    for (const side of [-1, 1]) {
+      const value = side < 0 ? W.job.a : W.job.b, x = side < 0 ? -218 : 130;
+      box(x, 2, 88, 14, 6, '#ffcf33', 3);
+      if (value > 0) box(x, 2, 88 * value, 14, 6, '#19d596', 0);
+      txt(value >= 1 ? '✓' : '▼', x + 44, 32, 20, value >= 1 ? '#91ffcf' : '#ffcf33');
+    }
+  }
   for (const h of W.hooks) { const o = s.players.find(q => q.id === h.by); if (!o) continue; const m = o.p, ax = m.x + m.f * 14, ay = m.y - 36; g.lineWidth = 6; g.strokeStyle = INK; g.beginPath(); g.moveTo(ax, ay); g.lineTo(h.x, h.y); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff1d2'; g.stroke(); if (h.c) thing(h.c, h.x, h.y + 16); g.save(); g.translate(h.x, h.y); g.rotate(Math.atan2(h.uy, h.ux)); g.lineWidth = 10; g.strokeStyle = INK; g.beginPath(); g.arc(0, 0, 11, -1.9, 1.9); g.stroke(); g.lineWidth = 4.5; g.strokeStyle = '#dfe6f2'; g.stroke(); g.restore(); }
   for (const d of W.birds) gull({ ...d, lx: d.lx + (d.ex || 0), ly: d.ly + (d.ey || 0) });
   if (s.aim) { const a = s.aim; g.lineWidth = 3; if (a.throw) { let { x, y, vx, vy } = a; for (let i = 0; i < 16; i++) { for (let q = 0; q < 3; q++) { vy += 1300 / 60; x += vx / 60; y += vy / 60; } g.globalAlpha = 1 - i / 18; ell(x, y, 6 - i * .2, 6 - i * .2, '#fff', 2.5); } } else { for (let i = 1; i < 12; i++) { g.globalAlpha = .75 - i * .045; ell(a.x + a.vx * i * 46, a.y + a.vy * i * 46, 4, 4, '#fff', 2); } if (a.lock) { g.globalAlpha = 1; g.lineWidth = 4; g.strokeStyle = '#ffcf33'; g.beginPath(); g.arc(a.x + a.lx, a.y + a.ly, 40 + Math.sin(tm * 8) * 4, 0, 7); g.stroke(); } } g.globalAlpha = 1; }
@@ -208,6 +222,35 @@ function bar(x, y, w, v, col, label) { box(x, y, w, 28, 9, INK, 0); g.fillStyle 
 function hud(W, s) {
   const w = view.w, k = 1, L = LEVELS[W.lv], gl = G.goals(W), endless = L.len > 1e5, t = W.T - W.t0; g.save(); if (view.css < .55) { const z = .55 / view.css; g.scale(z, z); hudIn(W, s, view.w / z, view.h / z, L, gl, endless, t); } else hudIn(W, s, view.w, view.h, L, gl, endless, t); g.restore();
 }
+// The two lanes show either parallel deck switches or a sequential relay.
+function routeHud(W, slim, w) {
+  const job = W.job;
+  if (!job && !W.shield) return;
+  g.save();
+  g.translate(20, slim ? 284 : 154);
+  const size = clamp((w - 216) / 336, .55, 1);
+  g.scale(size, size);
+  if (!job) {
+    box(0, 0, 206, 40, 12, INK, 0);
+    txt('防雷罩  ' + Math.ceil(W.shield) + ' 秒', 103, 21, 24, '#a6f6ff', 'center', null);
+  } else {
+    const pump = job.kind === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
+    let label = pump ? '踩兩邊地板補煤' : '接力開防雷罩';
+    if (!pump && job.a === 1 && W.blast) label = '鬆開爐火再放氣';
+    if (!pump && job.a < 1 && W.vent) label = '停放氣，先噴火';
+    box(0, 0, 336, 98, 14, 'rgba(43,27,51,.94)', 0);
+    txt(label, 12, 23, 25, color, 'left', null);
+    txt(Math.ceil(job.left) + ' 秒', 322, 23, 23, job.left < 4 ? '#ff9581' : '#fff', 'right', null);
+    const lane = (x, value, title, locked) => {
+      box(x, 45, 150, 41, 8, locked ? '#574b66' : '#60466d', 0);
+      if (value > 0) box(x, 45, 150 * value, 41, 8, '#158366', 0);
+      txt(value >= 1 ? '完成 ✓' : title, x + 75, 66, 23, locked ? '#ded5e4' : '#fff');
+    };
+    lane(12, job.a, pump ? '◀ 左邊' : '① 中間噴火', false);
+    lane(174, job.b, pump ? '右邊 ▶' : '② 左邊放氣', !pump && job.a < 1);
+  }
+  g.restore();
+}
 function hudIn(W, s, w, h, L, gl, endless, t) {
   const low = W.fuel < 25; bar(20, 18, 250, W.hp / 100, W.hp < 35 ? '#ff4b3a' : '#7ddc5a', '個籃 ' + Math.ceil(W.hp)); bar(20, 54, 250, W.fuel / 100, low && Math.sin(tm * 12) > 0 ? '#ff4b3a' : '#ffb52e', '燃料 ' + Math.ceil(W.fuel));
   thing('box', 42, 130, 0, .95); txt(String(W.score), 74, 114, 38, '#fff', 'left'); if (!endless) { g.font = `38px ${FONT}`; const x = 90 + g.measureText(String(W.score)).width; [1, 2].forEach((i) => { const ok = W.score >= gl[i]; txt('★', x + i * 74 - 52, 113, 26, ok ? '#ffcf33' : '#8d829c', 'center'); txt(String(gl[i]), x + i * 74 - 36, 115, 20, ok ? '#ffcf33' : '#fff', 'left'); }); }
@@ -215,12 +258,13 @@ function hudIn(W, s, w, h, L, gl, endless, t) {
   const slim = w < 900; if (slim) { g.save(); g.translate(-40, 150); } const rw = slim ? 330 : Math.min(520, w * .36), rx = slim ? 60 : (w - rw) / 2, tot = endless ? 0 : L.len * C.SEG; box(rx, 22, rw, 16, 8, INK, 0);
   if (!endless) { const f = clamp(W.b.x / tot, 0, 1), q = clamp(W.storm / tot, 0, 1); box(rx + 3, 25, Math.max(8, (rw - 6) * f), 10, 5, '#ffcf33', 0); box(rx + 3, 25, Math.max(6, (rw - 6) * q), 10, 5, '#8a5fc0', 0); for (let i = 1; i < L.len; i++) if (G.seg(W, i).village) { const x = rx + 3 + (rw - 6) * G.seg(W, i).village.x / tot; g.fillStyle = '#ff6fae'; g.fillRect(x - 2, 20, 4, 20); } mini(rx + 3 + (rw - 6) * f, 36); txt('終點', rx + rw + 34, 30, 20); }
   const lead = W.b.x - W.storm - 230; txt(endless ? G.dist(W) + ' 米' : lead < 700 ? '風暴就喺後面！' : L.n, w / 2, 72, endless ? 38 : 24, lead < 700 ? '#ffb0ff' : '#fff'); if (endless && lead < 700) txt('風暴就喺後面！', w / 2, 112, 24, '#ffb0ff'); if (slim) g.restore();
+  routeHud(W, slim, w);
   /* wind table: every altitude, now and next */
   const gx = w - 164, gy = Math.max(112, 62 / Math.max(view.css, .55) + 38), bh = 52, sg = Math.floor(W.b.x / C.SEG), A = G.seg(W, sg).wind, N = G.seg(W, sg + 1), a = clamp(-W.b.y / C.BAND, 0, 5); box(gx - 12, gy - 34, 160, bh * 5 + 46, 12, 'rgba(43,27,51,.86)', 0); txt('而家', gx + 38, gy - 16, 17, '#fff', 'center', null); txt('前面', gx + 104, gy - 16, 17, '#fff', 'center', null);
   for (let i = 0; i < 5; i++) { const y = gy + (4 - i) * bh; for (const [v, x, seg] of [[A[i], gx + 6, G.seg(W, sg)], [N.wind[i], gx + 74, N]]) { const cl = seg.cloud && seg.cloud.b === i, pk = seg.peak && seg.peak.h > i * C.BAND + 90; box(x, y + 3, 62, bh - 6, 7, v < 0 ? '#c23a56' : v >= 175 ? '#2f9e6e' : v >= 100 ? '#47739e' : '#5d5673', 0); const n = v < 0 ? 1 : v >= 175 ? 3 : v >= 100 ? 2 : 1, d = v < 0 ? -1 : 1; g.fillStyle = '#fff'; for (let j = 0; j < n; j++) { const cx = x + 31 + (j - (n - 1) / 2) * 16, cy = y + (cl || pk ? 17 : bh / 2); g.beginPath(); g.moveTo(cx + d * 8, cy); g.lineTo(cx - d * 6, cy - 8); g.lineTo(cx - d * 6, cy + 8); g.fill(); } if (cl) txt('雷雲', x + 31, y + 37, 15, '#ffe14a', 'center', null); else if (pk) txt('有山', x + 31, y + 37, 15, '#ffd9b0', 'center', null); } }
   const my = gy + (5 - a) * bh; P(() => { g.moveTo(gx + 2, my); g.lineTo(gx - 20, my - 12); g.lineTo(gx - 20, my + 12); g.closePath(); }); shape('#ffcf33', 4); if (Math.abs(W.b.vy) > 25) txt(W.b.vy < 0 ? '▲' : '▼', gx - 38, my, 24, W.b.vy < 0 ? '#ffb52e' : '#8fd8ff');
   /* what matters right now */
-  let m = ''; if (G.nextV(W) < 450 && (W.items.some(o => o.k === 'box' || o.k === 'goat') || Object.values(W.P).some(p => p.carry === 'box' || p.carry === 'goat'))) m = '到村莊喇，見綠圈就掟貨！'; else if (W.fuel <= 0) m = '冇煤喇！鉤啲黃色氣球'; else if (G.inCloud(W, W.b.x, W.b.y - 150)) m = '喺雷雲入面！快啲升或者落'; else if (W.lv === 0) { const q = (s.players.find(q => q.p === s.me) || { m: { s: [9, 9, 9] } }).m, d = q.s; m = d[0] < 1 && t < 20 ? '企喺中間個爐，㩒住 F 噴火升高' : t < 16 ? '右邊係風向表：飛去綠色嗰層會快好多' : W.fuel < 60 && W.fuel < 84 && q.carry === 'coal' ? '行去個爐撳 F 入煤' : d[1] < 1 && t < 60 ? (s.touch ? '撳「鉤」' : '左鍵') + '射鉤，攞氣球吊住嘅煤同包裹' : d[2] < 1 && t < 75 ? '粉紅色係村莊：拎住包裹，見綠圈就掟' : ''; }   // each lesson stays until it is done
+  let m = ''; if (G.nextV(W) < 450 && (W.items.some(o => o.k === 'box' || o.k === 'goat') || Object.values(W.P).some(p => p.carry === 'box' || p.carry === 'goat'))) m = '到村莊喇，見綠圈就掟貨！'; else if (W.fuel <= 0) m = '冇煤喇！鉤啲黃色氣球'; else if (!W.shield && G.inCloud(W, W.b.x, W.b.y - 150)) m = '喺雷雲入面！快啲升或者落'; else if (W.lv === 0) { const q = (s.players.find(q => q.p === s.me) || { m: { s: [9, 9, 9] } }).m, d = q.s; m = d[0] < 1 && t < 20 ? '企喺中間個爐，㩒住 F 噴火升高' : t < 16 ? '右邊係風向表：飛去綠色嗰層會快好多' : W.fuel < 60 && W.fuel < 84 && q.carry === 'coal' ? '行去個爐撳 F 入煤' : d[1] < 1 && t < 60 ? (s.touch ? '撳「鉤」' : '左鍵') + '射鉤，攞氣球吊住嘅煤同包裹' : d[2] < 1 && t < 75 ? '粉紅色係村莊：拎住包裹，見綠圈就掟' : ''; }   // each lesson stays until it is done
   if (s.touch) m = m.replace('㩒住 F', '㩒住「用」').replace('撳 F', '撳「用」'); if (m) { const pls = m.includes('！') ? 1 + Math.sin(tm * 9) * .03 : 1; g.font = `${Math.min(32, w / 24)}px ${FONT}`; const mw = g.measureText(m).width + 44, mx = slim ? w / 2 - 20 : w / 2, my = slim ? 470 : 122; box(mx - mw / 2, my - 26, mw, 52, 16, 'rgba(43,27,51,.86)', 0); txt(m, mx, my, Math.min(32, w / 24) * pls, m.includes('！') ? '#fff3a0' : '#fff'); }
   if ((low || W.hp < 25) && s.t - lowT > 1.1) { lowT = s.t; Sfx.play('low'); }
 }

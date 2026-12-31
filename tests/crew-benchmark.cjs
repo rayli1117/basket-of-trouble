@@ -1,4 +1,4 @@
-// node tests/crew-benchmark.cjs [seeds] [bots] [route index]
+// node tests/crew-benchmark.cjs [seeds] [bots] [route index] [optional policy: pilot|idle|single|direct]
 // Replay on the actual simulation clock, with separate map and event seeds.
 const assert = require('node:assert/strict');
 require('../sim.js');
@@ -31,7 +31,8 @@ function fly(seed, bots, policy, level = 0) {
         p.rs = m.rs;
         p.kn = m.kn;
         let inp = {};
-        if (m.bot) {
+        // Same control path as the browser's AUTOPILOT harness.
+        if (m.bot || policy === 'pilot') {
           const action = G.think(w, id, p, memory[id], dt);
           inp = action.inp;
           p.use = action.use;
@@ -58,7 +59,9 @@ function fly(seed, bots, policy, level = 0) {
 module.exports = { fly };
 if (require.main === module) {
   const [count = 100, bots = 1, level = 0] = process.argv.slice(2).map(Number);
-  for (const policy of ['idle', 'single', 'direct']) {
+  const policies = process.argv[5] ? [process.argv[5]] : ['idle', 'single', 'direct'];
+  for (const policy of policies) {
+    assert.ok(['pilot', 'idle', 'single', 'direct'].includes(policy));
     const runs = Array.from({length: count}, (_, i) => fly(i + 1, bots, policy, level));
     const scores = runs.map(r => r.score);
     console.log({ policy, count, bots, level, wins: runs.filter(r => r.phase === 'win').length,
