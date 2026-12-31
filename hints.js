@@ -25,7 +25,7 @@ function flightHint(W, s, scraping) {
     return '冇燃料！用' + fire + '鉤黃色氣球';
   }
   if (scraping) return '拖地喇！' + stove;
-  if (G.inCloud(W, W.b.x, W.b.y - 150)) return '雷雲！快啲升高或者下降';
+  if (!W.shield && G.inCloud(W, W.b.x, W.b.y - 150)) return '雷雲！快啲升高或者下降';
   if (k === 'patch') return '㩒住' + use + ' 補窿！';
   if (W.b.x - W.storm < 930) return '避風暴！搵綠色順風層';
   if (m.carry === 'coal' && W.fuel < 84) return stove;
