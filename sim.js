@@ -9,11 +9,11 @@ const PERCH = [{ x0: -196, x1: -84, y: -128 }, { x0: 84, x1: 196, y: -128 }];
 const ST = { burner: 0, vent: -140, patchL: -140, patchR: 140 };
 const LEVELS = [
   { n: '草原郵路', d: '學識睇風同送貨', len: 12, storm: 86,  peak: 0,   cloud: 0,   bird: 0,   goat: 0,   rock: 0, wind: [60, 95, 150, 215, 120] },
-  { n: '風車谷',   d: '有逆風，有海鷗', len: 14, storm: 94,  peak: .35, cloud: 0,   bird: 13,  goat: 0,   rock: 0, wind: [-60, 60, 120, 180, 240] },
-  { n: '山羊嶺',   d: '高山，同埋山羊', len: 15, storm: 92, peak: .8,  cloud: 0,   bird: 17,  goat: .75, rock: 0, wind: [-70, 60, 130, 190, 250] },
-  { n: '雷雲海',   d: '唔好飛入黑雲',   len: 15, storm: 90, peak: .4,  cloud: .65, bird: 17,  goat: .3,  rock: 0, wind: [-80, 50, 140, 200, 260] },
-  { n: '火山夜航', d: '乜嘢都有',       len: 15, storm: 90, peak: .6,  cloud: .4,  bird: 16,  goat: .45, rock: 11, wind: [-90, 50, 150, 210, 270] },
-  { n: '無盡旅程', d: '睇下飛到幾遠',   len: 1e6, storm: 92, peak: .5,  cloud: .4,  bird: 15,  goat: .4,  rock: 0, wind: [-80, 50, 140, 200, 260] },
+  { n: '風車谷',   d: '踩兩邊風車泵補充燃料', len: 14, storm: 94,  peak: .35, cloud: 0,   bird: 13,  goat: 0,   rock: 0, wind: [-60, 60, 120, 180, 240] },
+  { n: '山羊嶺',   d: '高山、山羊同風車泵', len: 15, storm: 92, peak: .8,  cloud: 0,   bird: 17,  goat: .75, rock: 0, wind: [-70, 60, 130, 190, 250] },
+  { n: '雷雲海',   d: '先噴火再放氣，開防雷罩',   len: 15, storm: 90, peak: .4,  cloud: .65, bird: 17,  goat: .3,  rock: 0, wind: [-80, 50, 140, 200, 260] },
+  { n: '火山夜航', d: '防雷接力、風車泵同火山石',       len: 15, storm: 90, peak: .6,  cloud: .4,  bird: 16,  goat: .45, rock: 11, wind: [-90, 50, 150, 210, 270] },
+  { n: '無盡旅程', d: '交替挑戰，睇下飛到幾遠',   len: 1e6, storm: 92, peak: .5,  cloud: .4,  bird: 15,  goat: .4,  rock: 0, wind: [-80, 50, 140, 200, 260] },
 ];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, num = (v, d = 0) => Number.isFinite(v) ? v : d;
 function rnd(a, b, c, d) {   // deterministic hash -> 0..1, so every client builds the same map
@@ -23,6 +23,26 @@ function rnd(a, b, c, d) {   // deterministic hash -> 0..1, so every client buil
 
 /* ---------- map: one segment at a time ---------- */
 const cache = new Map();
+// The top two tailwinds must not both be hidden in rock or thunder.
+// Move the second-best wind, leaving the fastest line as a risk/reward choice.
+function safeLane(peak, cloud, i) {
+  const height = (i + .5) * C.BAND - 60;
+  return (!peak || height > peak.h + 160) && cloud?.b !== i;
+}
+function routeWinds(wind, peak, cloud) {
+  if (!peak && !cloud) return;
+  const lanes = wind.map((_, i) => i).filter(i => safeLane(peak, cloud, i));
+  if (!lanes.length) {
+    cloud.b = C.BANDS - 2;
+    lanes.push(C.BANDS - 1);
+  }
+  const fast = [...wind].sort((a,b) => b-a)[1];
+  if (lanes.some(i => wind[i] >= fast)) return;
+  const from = wind.indexOf(fast);
+  const to = lanes.reduce((a,b) => wind[a] > wind[b] ? a : b);
+  [wind[from], wind[to]] = [wind[to], wind[from]];
+}
+
 function seg(W, s) {
   const key = W.sd + ':' + W.lv + ':' + s; let o = cache.get(key); if (o) return o;
   const L = LEVELS[W.lv], r = n => rnd(W.sd + W.lv * 131, s, n, 5), x0 = s * C.SEG;
@@ -31,6 +51,7 @@ function seg(W, s) {
   const calm = s < 2 || s >= L.len - 1;
   const peak = !calm && r(10) < L.peak ? { x: x0 + 500 + r(11) * 500, h: 430 + r(12) * (W.lv >= 2 ? 560 : 330), w: 430 + r(13) * 160 } : null;
   const cloud = !calm && r(20) < L.cloud ? { x: x0 + 250 + r(21) * 1000, b: peak && peak.h > 700 ? 4 : 2 + Math.floor(r(22) * 3), w: 330 + r(23) * 150 } : null;
+  if (L.cloud) routeWinds(wind, peak, cloud);
   // The village sits away from any peak.
   const vx = peak ? (peak.x - x0 > 750 ? x0 + 170 : x0 + 1330) : x0 + 350 + r(30) * 800;
   const village = s >= 1 && s < L.len ? { x: vx, w: 270, id: s } : null;
@@ -82,7 +103,7 @@ function stepBody(p, inp, env, dt) {   // env: {tilt, carry}
 /* ---------- world ---------- */
 const WT = { coal: 9, box: 7, kit: 5, goat: 24 };
 function newWorld(seed, lv = 0) {
-  const W = { generation: 0, run: 0, ph: 'lobby', sd: seed >>> 0, lv, T: 0, t0: 0, b: { x: 0, y: -110, vx: 0, vy: 0 }, tilt: 0, vt: 0, heat: 50, fuel: 70, hp: 100, storm: -2000, score: 0, lost: 0, go: 0,
+  const W = { generation: 0, routeIndex: 0, job: null, shield: 0, run: 0, ph: 'lobby', sd: seed >>> 0, lv, T: 0, t0: 0, b: { x: 0, y: -110, vx: 0, vy: 0 }, tilt: 0, vt: 0, heat: 50, fuel: 70, hp: 100, storm: -2000, score: 0, lost: 0, go: 0,
     items: [], fall: [], gone: {}, birds: [], hooks: [], holes: [], bolt: 0, rocks: [], P: {}, ev: [], evn: 0, nid: 1, blast: 0, vent: 0, tb: 10, tr: 8, tg: 0, stars: 0, hit: 0, why: '' };
   W.b.y = -34 - Math.max(ground(W, -C.HB), ground(W, 0), ground(W, C.HB)); return W;
 }
@@ -113,6 +134,13 @@ function knock(W, id, vx, vy, drop) {
 const crew = W => Math.max(1, Object.keys(W.P).length);
 const goals = W => { const n = crew(W); return [0, Math.round(3 + n * 1.5), Math.round(6 + n * 2.5)]; };
 const dist = W => Math.max(0, Math.floor(W.b.x / 20)), total = W => LEVELS[W.lv].len * C.SEG / 20;
+// A lone pilot cannot tend the burner from the repair perch. A hand pump
+// restores some lost lift per unit of stitching, never enough to climb.
+function soloPump(W) {
+  if (!W.lv || crew(W) !== 1) return null;
+  const [pilot] = Object.values(W.P);
+  return pilot?.bot ? null : pilot;
+}
 const perchHole = (W, x, y) => W.holes.find(h => Math.abs(y + 128) < 14 && Math.sign(h.x) === Math.sign(x) && Math.abs(x) > 60);
 
 // One shared ordering for the interaction prompt, host and bot assignments.
@@ -130,7 +158,7 @@ function context(W, id, x, y) {
     const q = hangingCrew(W).find(q => Math.sign(W.P[q].hx) === Math.sign(x));
     if (q) return { k: 'pull', q, t: '拉' + W.P[q].n + '上嚟' };
   }
-  if (perchHole(W, x, y)) return { k: 'patch', hold: 1, t: '㩒住補窿' };
+  if (perchHole(W, x, y)) return { k: 'patch', hold: 1, t: soloPump(W) ? '㩒住補窿減慢下墜' : '㩒住補窿' };
   if (Math.abs(x) < 44 && y > -40) {
     if (m.carry === 'coal' && W.fuel < 84) return { k: 'load', t: '入煤' };
     return W.fuel > 0 ? { k: 'burn', hold: 1, t: '㩒住噴火升高' } : { k: 'no', t: '冇煤喇！' };
@@ -179,6 +207,91 @@ function hurt(W, n, why) { if (W.hit > 0) return; W.hp -= n; W.hit = .8; W.why =
 function end(W, win) {
   const g = goals(W); W.go = Math.round((W.T - W.t0) * 10) / 10; W.stars = win ? 1 + (W.score >= g[1] ? 1 : 0) + (W.score >= g[2] ? 1 : 0) : 0; W.ph = win ? 'win' : 'over'; ev(W, win ? 'win' : 'over'); }
 
+/* Optional route encounters. The index only advances, even in a headwind.
+   A pump can be worked in parallel or by crossing the deck alone. The relay
+   needs two separate station signals, so the crew must agree when to switch. */
+const ROUTES = [
+  [], ['pump', 'pump'], ['pump', 'pump'], ['relay', 'relay'],
+  ['relay', 'pump'], ['pump', 'relay']
+];
+function routeJob(W, index) {
+  const jobs = ROUTES[W.lv];
+  return jobs[W.lv === 5 ? index % jobs.length : index];
+}
+const jobStart = index => (.75 + 6 * index) * C.SEG;
+// Brief the crew before the action. The same markers drive the job timer.
+// Hazard messages use the actual terrain ahead, including after a headwind.
+const LESSON = { rockDelay: 10, rockWarning: 5, firstGull: 25, job: 950, peak: 1300, cloud: 1150 };
+const BRIEF = {
+  pump: ['風車泵', '分踩兩邊，亦可輪流踩'],
+  relay: ['防雷接力', '先噴火，停火後再放氣'],
+  peak: ['前面有山', '提早升高，留人入煤'],
+  cloud: ['前面有雷雲', '睇右邊風向表換風層'],
+  rock: ['火山石', '留人空手，射鉤打碎落石'],
+  bird: ['海鷗飛近', '射鉤趕走，穿窿就跳上去補']
+};
+function routeBrief(W) {
+  if (!W.lv || W.ph !== 'play') return null;
+  const t = W.T - W.t0, x = W.b.x;
+  if (W.rocks.some(o => o.y < W.b.y - 470)) return BRIEF.rock;
+  const firstRock = LESSON.rockDelay + 8 / (crew(W) === 1 ? .6 : 1);
+  if (LEVELS[W.lv].rock && t >= firstRock - LESSON.rockWarning && t < firstRock) return BRIEF.rock;
+  if (W.holes.length) {
+    const side = W.holes[0].x < 0 ? '左' : '右';
+    const pilot = soloPump(W);
+    if (pilot) return [side + '邊漏氣 · 補窿減慢下墜', pilot.carry === 'goat'
+      ? '先放低山羊，先至跳得高' : '㩒住跳上' + side + '板，再㩒住補窿'];
+    return [side + '邊漏氣', '跳上' + side + '邊木板，㩒住補窿'];
+  }
+  const job = routeJob(W, W.routeIndex);
+  if (!W.job && job && jobStart(W.routeIndex) - x < LESSON.job) return BRIEF[job];
+  if (W.birds.some(d => !d.dead && d.p > 0) && t < LESSON.firstGull) return BRIEF.bird;
+  const section = Math.floor(x / C.SEG);
+  for (let i = section; i <= section + 1; i++) {
+    const {peak, cloud} = seg(W, i);
+    if (peak && peak.x > x && peak.x - x < LESSON.peak && -W.b.y < peak.h + 160) return BRIEF.peak;
+    if (cloud && !W.shield && cloud.x > x && cloud.x - x < LESSON.cloud) return BRIEF.cloud;
+  }
+  return null;
+}
+function routeStep(W, pos, burn, vent, dt) {
+  W.shield = Math.max(0, W.shield - dt);
+  if (!W.job) {
+    const index = W.routeIndex, kind = routeJob(W, index);
+    if (!kind || W.b.x < jobStart(index)) return;
+    W.routeIndex++;
+    W.job = { kind, left: W.lv >= 4 ? 12 : 16, a: 0, b: 0 };
+  }
+  const job = W.job;
+  job.left -= dt;
+  if (job.left <= 0) { W.job = null; return; }
+  if (job.kind === 'pump') {
+    let left = false, right = false;
+    for (const id in pos) {
+      const p = pos[id], m = W.P[id];
+      if (!m || m.hang || p.hang || p.stun > 0 || Math.abs(p.y) > 4 || Math.abs(p.x) > C.HB) continue;
+      if (p.x <= -130) left = true;
+      if (p.x >= 130) right = true;
+    }
+    if (left) job.a = Math.min(1, job.a + dt / 1.25);
+    if (right) job.b = Math.min(1, job.b + dt / 1.25);
+  } else if (job.a < 1) {
+    if (burn && !vent) job.a = Math.min(1, job.a + dt / .7);
+  } else if (vent && !burn) job.b = Math.min(1, job.b + dt / .45);
+  if (job.a < 1 || job.b < 1) return;
+  W.job = null;
+  if (job.kind === 'pump') {
+    const amount = Math.min(C.COAL, 100 - W.fuel);
+    W.fuel += amount;
+    ev(W, 'pump', 0, -110, Math.round(amount));
+  } else {
+    W.shield = 18;
+    W.bolt = 0;
+    W.storm = Math.max(W.b.x - 2500, W.storm - 600);
+    ev(W, 'relay', 0, -110);
+  }
+}
+
 /* pos: {id:{x,y,use}} as last reported by each player */
 function stepWorld(W, pos, dt) {
   W.T += dt; W.pos = pos; if (W.ph !== 'play') return;
@@ -191,7 +304,20 @@ function stepWorld(W, pos, dt) {
     const c = context(W, q, p.x, p.y);
     if (!c || !c.hold) continue;
     if (!m.bot) coverFreight(W, m);
-    if (c.k === 'burn') { burn = 1; m.s[0] += dt; } else if (c.k === 'vent') vent = 1; else if (c.k === 'patch') { const h = perchHole(W, p.x, p.y); if (h && (h.p -= dt / 1.1) <= 0) { W.holes.splice(W.holes.indexOf(h), 1); ev(W, 'patched', h.x, -230); } } }
+    if (c.k === 'burn') { burn = 1; m.s[0] += dt; }
+    else if (c.k === 'vent') vent = 1;
+    else if (c.k === 'patch') {
+      const h = perchHole(W, p.x, p.y);
+      if (soloPump(W) && W.heat < 46) {
+        const work = Math.min(dt, h.p * 1.1);
+        W.heat = Math.min(46, W.heat + work * 14);
+      }
+      if ((h.p -= dt / 1.1) <= 0) {
+        W.holes.splice(W.holes.indexOf(h), 1);
+        ev(W, 'patched', h.x, -230);
+      }
+    }
+  }
   if (burn && !W.blast) ev(W, 'burn'); if (vent && !W.vent) ev(W, 'vent', ST.vent, -60); W.blast = burn; W.vent = vent;
   /* lift */
   const cargo = W.items.reduce((s, o) => s + WT[o.k], 0) + ids.reduce((s, q) => s + (WT[W.P[q].carry] || 0), 0), neutral = 46 + cargo * .12;
@@ -216,8 +342,9 @@ function stepWorld(W, pos, dt) {
   /* storm wall behind: it never drops far out of sight */
   W.storm = Math.max(W.storm, b.x - 2500);
   const lead = b.x - W.storm; W.storm += dt * (t < 6 ? 0 : L.storm * [1, .8, .92, 1, 1][n] * (1 + (W.lv === 5 ? Math.min(.9, t / 500) : t / 900)) * (lead > 1500 ? 1.7 : 1)); if (W.storm > b.x - 230) { W.hp -= 7 * dt; W.why = '俾風暴吞咗'; if (Math.random() < dt * 1.5) { ev(W, 'gust'); for (const q of ids) knock(W, q, 180, -160, false); } }
+  if (W.lv) routeStep(W, pos, burn, vent, dt);
   /* clouds */
-  if (inCloud(W, b.x, b.y - 150)) { W.bolt += dt; if (W.bolt > 2.1) { W.bolt = 0; W.hp -= 11; W.why = '俾雷劈'; ev(W, 'bolt', (Math.random() - .5) * 300, -30); for (const q of ids) knock(W, q, (Math.random() - .5) * 500, -330, true); if (Math.random() < .5) hole(W); } } else W.bolt = Math.max(0, W.bolt - dt);
+  if (!W.shield && inCloud(W, b.x, b.y - 150)) { W.bolt += dt; if (W.bolt > 2.1) { W.bolt = 0; W.hp -= 11; W.why = '俾雷劈'; ev(W, 'bolt', (Math.random() - .5) * 300, -30); for (const q of ids) knock(W, q, (Math.random() - .5) * 500, -330, true); if (Math.random() < .5) hole(W); } } else W.bolt = Math.max(0, W.bolt - dt);
   /* cargo sliding about */
   for (let i = W.items.length - 1; i >= 0; i--) {
     const o = W.items[i]; o.a += dt; const slope = Math.abs(W.tilt) > .13 ? W.tilt : 0, py = o.y;
@@ -246,7 +373,15 @@ function stepWorld(W, pos, dt) {
     const h = W.hooks[i], p = pos[h.by]; if (!p || !W.P[h.by] || W.P[h.by].hang) { W.hooks.splice(i, 1); continue; }
     if (!h.back) { h.x += h.ux * C.HOOKV * dt; h.y += h.uy * C.HOOKV * dt; h.d += C.HOOKV * dt; if (h.d > C.HOOK) h.back = 1;
       const c = Math.cos(W.tilt), s = Math.sin(W.tilt), wx = b.x + h.x * c - h.y * s, wy = b.y + h.x * s + h.y * c;
-      for (const d of W.birds) if (!d.dead && Math.hypot(d.lx - h.x, d.ly - h.y) < 44) { d.dead = 1; h.back = 1; ev(W, 'bird', h.x, h.y); break; }
+      if (!h.back && W.rocks.length) {
+        const index = W.rocks.findIndex(o => Math.hypot(o.x - wx, o.y - wy) < 48);
+        if (index >= 0) {
+          W.rocks.splice(index, 1);
+          h.back = 1;
+          ev(W, 'deflect', h.x, h.y, W.P[h.by].slot);
+        }
+      }
+      if (!h.back) for (const d of W.birds) if (!d.dead && Math.hypot(d.lx - h.x, d.ly - h.y) < 44) { d.dead = 1; h.back = 1; ev(W, 'bird', h.x, h.y); break; }
       if (!h.back) for (const o of picksNear(W, wx)) if (!W.gone[o.id] && Math.hypot(o.x - wx, bob(o, W.T) - wy) < 46) { W.gone[o.id] = 1; h.c = o.k; h.back = 1; W.P[h.by].s[1]++; ev(W, o.k === 'goat' ? 'baa' : 'grab', h.x, h.y); break; } }
     else { const dx = p.x - h.x, dy = p.y - 34 - h.y, d = Math.hypot(dx, dy), v = 760 * dt; if (d < v + 12) { W.hooks.splice(i, 1); if (h.c === 'kit') { W.hp = Math.min(100, W.hp + 22); ev(W, 'kit', p.x, p.y - 60); } else if (h.c) { if (!W.P[h.by].carry) W.P[h.by].carry = h.c; else item(W, h.c, clamp(p.x, -200, 200), Math.min(p.y, 0) - 20); ev(W, 'pick', p.x, p.y); } } else { h.x += dx / d * v; h.y += dy / d * v; } }
   }
@@ -260,7 +395,7 @@ function stepWorld(W, pos, dt) {
     else { d.p -= dt; if (d.p <= 0) hole(W, d.tx); for (const q in pos) if (!pos[q].on && Math.hypot(pos[q].x - d.lx, pos[q].y - 60 - d.ly) < 66) { d.dead = 1; ev(W, 'bird', d.lx, d.ly); } }
   }
   /* volcano rocks */
-  if (L.rock) { W.tr -= dt * (n === 1 ? .6 : 1); if (W.tr <= 0) { W.tr = L.rock * (.7 + Math.random() * .6); W.rocks.push({ id: nid(W), x: b.x + b.vx * 1.6 + (Math.random() - .5) * 700, y: b.y - 1000, vy: 330 }); } }
+  if (L.rock && t >= LESSON.rockDelay) { W.tr -= dt * (n === 1 ? .6 : 1); if (W.tr <= 0) { W.tr = L.rock * (.7 + Math.random() * .6); W.rocks.push({ id: nid(W), x: b.x + b.vx * 1.6 + (Math.random() - .5) * 700, y: b.y - 1000, vy: 330 }); } }
   for (let i = W.rocks.length - 1; i >= 0; i--) { const o = W.rocks[i]; o.vy += 60 * dt; o.y += o.vy * dt; const lx = o.x - b.x, ly = o.y - b.y; if (Math.abs(lx) < 215 && ly > -470 && ly < -300) { W.rocks.splice(i, 1); hole(W, lx); W.hp -= 7; W.why = '俾火山石打中'; ev(W, 'rock', lx, ly); W.vt += Math.sign(lx) * .8; } else if (o.y > -ground(W, o.x)) { W.rocks.splice(i, 1); ev(W, 'smash', lx, ly); } }
   for (const q of ids) { const m = W.P[q]; if (m.hang) { m.hang = Math.max(0, m.hang - dt); if (!m.hang) m.rs++; } }
   if (W.hp <= 0) { W.hp = 0; end(W, false); } else if (b.x >= L.len * C.SEG) end(W, true);
@@ -268,10 +403,34 @@ function stepWorld(W, pos, dt) {
 function hole(W, x) { if (W.holes.length >= 4) return; x = x || (Math.random() < .5 ? -1 : 1) * (70 + Math.random() * 90); W.holes.push({ id: nid(W), x: clamp(x, -165, 165), p: 1 }); ev(W, 'hole', x, -270); }
 const bob = (o, T) => o.st ? o.y : o.y + Math.sin(T * 1.4 + o.id) * 12;
 function picksNear(W, x, r = 1) { const s = Math.floor(x / C.SEG), out = []; for (let i = s - r; i <= s + r; i++) out.push(...seg(W, i).picks); return out; }
+// Predict a crossing in basket space. A hook cannot reach through the ground
+// or through a rock that is already below the balloon.
+function rockAim(W, p) {
+  if (!W.rocks.length) return null;
+  const c = Math.cos(W.tilt), s = Math.sin(W.tilt), b = W.b;
+  for (const o of W.rocks) {
+    if (o.y > b.y - 470) continue;
+    let t = 0;
+    for (let i = 0; i < 7; i++) {
+      const x = o.x - b.x - b.vx * t;
+      const y = o.y - b.y + (o.vy - b.vy) * t + 30 * t * t;
+      const dx = x * c + y * s - p.x, dy = -x * s + y * c - p.y + 34;
+      const d = Math.hypot(dx, dy);
+      if (Math.abs(d - t * C.HOOKV) < 16) {
+        if (d < C.HOOK && y < -435) return { x: dx, y: dy, rock: true };
+        break;
+      }
+      t += (d - t * C.HOOKV) / (C.HOOKV + o.vy - b.vy);
+    }
+  }
+  return null;
+}
 /* Keyboard and touch aiming: the nearest sensible target in reach. */
 function autoAim(W, id, p, supportOnly = false) {
   const m = W.P[id]; if (!m) return null;
   if (m.carry) { if (m.carry === 'coal' && Math.abs(p.x) > 40) { const q = .5 * Math.asin(Math.min(1, 1300 * Math.abs(p.x) / 409600)) + .03; return { x: -Math.sign(p.x) * Math.cos(q), y: -Math.sin(q) }; } return { x: p.f * .8, y: -.6 }; }
+  const rock = rockAim(W, p);
+  if (rock) return rock;
   let best = null, bd = 1e9; const c = Math.cos(W.tilt), s = Math.sin(W.tilt), px = W.b.x + p.x * c - (p.y - 34) * s, py = W.b.y + p.x * s + (p.y - 34) * c;
   const add = (x, y, w) => { const dx = x - px, dy = y - py, d = Math.hypot(dx, dy); if (d < C.HOOK - 15 && d * w < bd) { bd = d * w; best = { x: dx * c + dy * s, y: -dx * s + dy * c }; } };
   for (const d of W.birds) if (!d.dead) { const x = d.lx * c - d.ly * s, y = d.lx * s + d.ly * c; add(W.b.x + x, W.b.y + y, d.p < 3.4 ? .3 : .6); }
@@ -315,8 +474,9 @@ function pack(W) {
     if (W.P[o.by]) row.push(W.P[o.by].slot, R3(o.a || 0));
     return row;
   }
-  return { generation: W.generation, seats, r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
+  return { rules: 4, generation: W.generation, seats, r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
     i: W.items.map(cargo), a: W.fall.map(cargo),
+    route: W.routeIndex ? [W.routeIndex, R3(W.shield), ...(W.job ? [R3(W.job.left), R3(W.job.a), R3(W.job.b)] : [])] : undefined,
     call: W.call && [W.call.k, R3(W.call.t), R1(W.call.h)],
     g: Object.keys(W.gone).map(Number), u: W.birds.map(o => [o.id, R(o.lx), R(o.ly), R(o.tx), R(o.ty), R1(o.p), o.dead]), k: W.hooks.map(h => [h.by, R(h.x), R(h.y), R3(h.ux), R3(h.uy), R(h.d), h.back, KI.indexOf(h.c)]), o: W.holes.map(h => [h.id, R(h.x), R3(h.p)]), q: W.rocks.map(o => [o.id, R(o.x), R(o.y), R(o.vy)]), e: W.ev, w: W.why };
 }
@@ -337,6 +497,13 @@ function unpack(a) {   // everything from the network is coerced, never trusted
   const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]),
     by: slots.find(id => W.P[id].slot === r[6]) || '', a: num(r[7], 9) });
   W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
+  const [index, shield, left, first, second] = arr(a.route);
+  if (Number.isInteger(index) && index > 0 && index <= LEVELS[W.lv].len && routeJob(W, index - 1)) {
+    W.routeIndex = index;
+    W.shield = clamp(num(shield), 0, 18);
+    if (num(left) > 0) W.job = { kind: routeJob(W, index - 1), left: Math.min(left, 16),
+      a: clamp(num(first), 0, 1), b: clamp(num(second), 0, 1) };
+  }
   if (Array.isArray(a.call) && [0, 1, 2].includes(a.call[0]) && Number.isFinite(a.call[1]) && Number.isFinite(a.call[2])) {
     W.call = { k: a.call[0], t: a.call[1], h: a.call[2] };
   }
@@ -389,12 +556,34 @@ function think(W, id, p, mem, dt) {
   }
   if (m.carry === 'coal' && W.fuel < 84) { if (go(0, 20)) act('use'); return { inp, out, use }; }
   if (pilot && W.fuel > 0 && !taken(0) && -W.b.y - Math.max(ground(W, W.b.x), ground(W, W.b.x + 350)) < 110 && W.b.vy > -60) { if (go(0, 24)) use = true; return { inp, out, use }; }   // about to touch down: nothing else matters
+  // A sole helper cannot wait at a delivery rail while a pilot is asking
+  // for lift or a damaged envelope needs repair. Keep carrying the parcel.
+  const sole = human && pilot && bots.length === 1 && LEVELS[W.lv].cloud > 0;
+  if (sole && call?.k === 0 && slack > .5 && W.fuel > 0 && !taken(0)) {
+    if (go(0, 24)) use = true;
+    return { inp, out, use };
+  }
+  if (sole && W.holes.length && slack < .5 && m.carry !== 'coal') {
+    const x = Math.sign(W.holes[0].x) * 140;
+    if (p.on === 'p' && Math.sign(p.x) !== Math.sign(x)) inp.d = 1;
+    else if (p.on === 'p') use = go(x, 40);
+    else if (go(x, 20) && p.on === 'f') inp.j = 1;
+    return { inp, out, use };
+  }
   if (m.carry === 'box' || m.carry === 'goat') { const v = overVillage(W); const sd = mem.sd || (mem.sd = Math.random() < .5 ? -1 : 1); if (nextV(W) < 1100 || v) { const l = landing(W, sd * 170, -44, sd * 524, -367); p.f = sd; if (l && l.ok) { if (go(sd * 170, 30)) act('fire', sd, -.7); return { inp, out, use }; } } if (nextV(W) < 1100) { go(sd * 170, 30); if (!pilot || n > 1) return { inp, out, use }; } else if (W.items.length < 12) { if (go((rank % 2 ? -1 : 1) * 90, 30)) act('use'); return { inp, out, use }; } }
   if (pilot) { if (slack > .5 && W.fuel > 0 && !taken(0)) { if (go(0, 24)) use = true; return { inp, out, use }; } if (slack < (call ? -.8 : -2.4) && (!human || call) && !taken(ST.vent)) { if (go(ST.vent, 16)) use = true; if (use && c && c.k !== 'vent') act('use'); return { inp, out, use }; } }
   if (m.carry === 'coal') { if (go(rank % 2 ? 70 : -70, 14)) act('use'); return { inp, out, use }; }
   if (!m.carry && W.fuel < (call && call.k === 2 ? 84 : 62)) { const o = W.items.filter(o => o.k === 'coal').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (o) { if (go(o.x, 18)) act('use'); return { inp, out, use }; } }
   if (W.holes.length && (n === 1 || !pilot || bots.length === 1 && slack < .5)) { const h = W.holes[0], x = Math.sign(h.x) * 140; if (p.on === 'p' && Math.sign(p.x) === Math.sign(h.x)) use = go(x, 40); else if (go(x, 20) && p.on === 'f') inp.j = 1; return { inp, out, use }; }
   if (p.on === 'p' && !W.holes.length) inp.d = 1;
+  // Only one spare hand crosses to the opposite pump. Flight and rescue win.
+  if (W.job?.kind === 'pump' && !m.carry && rank === bots.length - 1) {
+    const helper = ids.find(q => !W.P[q].bot && !W.P[q].hang && others(q) && Math.abs(others(q).x) >= 130 && Math.abs(others(q).y) <= 4);
+    if (helper) {
+      const side = -Math.sign(others(helper).x);
+      if ((side < 0 ? W.job.a : W.job.b) < 1) { go(side * 170); return { inp, out, use }; }
+    }
+  }
   if (!m.carry && nextV(W) < 900) { const o = W.items.filter(o => o.k === 'box' || o.k === 'goat').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (o) { if (go(o.x, 18)) act('use'); return { inp, out, use }; } }
   if (!m.carry && mem.cd <= 0 && !W.hooks.some(h => h.by === id) && (W.items.length < 11 || W.birds.length)) {
     // A player calling the flight, working a station or firing a hook
@@ -414,5 +603,5 @@ function think(W, id, p, mem, dt) {
   if (Math.abs(W.tilt) > .1) go(-Math.sign(W.tilt) * 150, 30); else go([30, -90, 110, -30][m.slot], 40);
   return { inp, out, use };
 }
-Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, removePlayer, startRun, context, act, stepWorld, goals, dist, total, crew, bob, picksNear, autoAim, overVillage, landing, nextV, pack, unpack, think, plan, WT });
+Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, removePlayer, startRun, context, act, stepWorld, goals, dist, total, routeBrief, crew, bob, picksNear, autoAim, overVillage, landing, nextV, pack, unpack, think, plan, WT });
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

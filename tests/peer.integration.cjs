@@ -21,7 +21,7 @@ async function until(check) {
 }
 
 async function exercise() {
-  const code = 'v' + CrewInput.version + '-' + Net.newCode(), rooms = [];
+  const room = Net.newCode(), code = 'v' + CrewInput.version + '-' + room, rooms = [];
   async function enter(create) {
     const r = await Net.open(code, create);
     r.set({c: 1, h: +create});
@@ -30,6 +30,23 @@ async function exercise() {
   }
   try {
     const host = await enter(true);
+    // PeerJS may close the channel before reporting peer-unavailable.
+    for (const version of [2,3]) {
+      const legacy = 'v' + version + '-' + room;
+      await assert.rejects(Net.open(legacy, false), /noroom|offline/);
+      const oldHost = await Net.open(legacy, true);
+      try {
+        const oldGuest = await Net.open(legacy, false);
+        try {
+          oldHost.set({v:version,h:1});
+          oldGuest.set({v:version,h:0});
+          await until(() => oldHost.peers().has(oldGuest.id) && oldGuest.peers().has(oldHost.id));
+          assert.equal(host.peers().size,0);
+          assert.equal(oldGuest.peers().size,1);
+          console.log(`Same four letters, v${version} and current rooms isolated`);
+        } finally { oldGuest.close(); }
+      } finally { oldHost.close(); }
+    }
     const a = await enter(false), b = await enter(false);
     await until(() => rooms.every(r => r.peers().size === 2));
     const w = G.newWorld(7);
