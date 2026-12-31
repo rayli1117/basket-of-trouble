@@ -60,14 +60,21 @@ const pads = BasketInput.controller({
 });
 function joinLocal() {
   if (net || !inGame || W.ph !== 'play') return null;
+  const seat = locals.size + 1, id = 'local-' + seat;
+  const bot = Object.keys(W.P).find(q => W.P[q].bot && W.P[q].slot === seat);
   if (Object.keys(W.P).length >= C.MAXP) {
-    const bot = Object.keys(W.P).find(id => W.P[id].bot);
     if (!bot) { toast('已經有 4 個玩家喇'); return null; }
     removeCrew(bot);
   }
-  const seat = locals.size + 1, id = 'local-' + seat;
   const skin = [0, 1, 2, 3].find(k => !Object.values(W.P).some(m => m.sk === k));
   const m = G.addPlayer(W, id, {n: 'P' + (seat + 1), sk: skin ?? seat});
+  // Humans occupy consecutive seats. Move the bot to the newly allocated
+  // slot without discarding its body, inventory or stats when there's space.
+  if (bot && W.P[bot]) {
+    W.P[bot].slot = m.slot;
+    m.slot = seat;
+  }
+  m.localSeat = seat;
   const p = G.newBody();
   spawn(p, m.slot);
   p.localSeat = seat;
@@ -292,8 +299,7 @@ function ui() {
     const win = ph === 'win', e5 = W.lv === 5, gl = G.goals(W); $('endT').textContent = win ? '到埗喇！' : e5 ? '旅程完結' : '冧籃喇…'; $('endS').textContent = win ? starText(W.stars) : e5 ? G.dist(W) + ' 米' : starText(0);
     $('endN').textContent = win ? `送到 ${W.score} 件貨，用咗 ${Math.round(W.go)} 秒。` + (W.stars < 2 ? `送夠 ${gl[1]} 件有兩粒星。` : W.stars < 3 ? `送夠 ${gl[2]} 件有三粒星。` : '全滿分！') : `${W.why || '撞壞咗個籃'}。送到 ${W.score} 件貨，飛咗 ${G.dist(W)} 米。`; if (newBest) $('endN').textContent += ' 新紀錄！';
     const t = $('stats'); t.replaceChildren(); const h = el('tr'); for (const s of ['', '噴火秒', '鉤中', '送貨', '救人', '跌落']) h.append(el('th', '', s)); t.append(h);
-    const order = id => locals.size ? (id === myId ? 0 : locals.get(id)?.localSeat ?? C.MAXP) : W.P[id].slot;
-    for (const id of Object.keys(W.P).sort((a, b) => order(a) - order(b))) { const p = W.P[id], r = el('tr'), n = el('td', '', locals.size ? SeatUI.label(p, p === mine(), true) : 'P' + (p.slot + 1) + ' ' + (p === mine() ? '你' : p.n)); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
+    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', p.localSeat ? p.n : 'P' + (p.slot + 1) + ' ' + (p === mine() ? '你' : p.n)); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
     $('next').hidden = !(host && win && W.lv < 4); $('again').hidden = !host; $('toroom').hidden = !(host && net); $('waitend').hidden = host;
   }
 }
