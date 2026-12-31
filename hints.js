@@ -51,7 +51,13 @@ function flightHint(W, s, scraping) {
   if (scraping) return '拖地喇！' + stove;
   if (!W.shield && G.inCloud(W, W.b.x, W.b.y - 150)) return '雷雲！快啲升高或者下降';
   if (k === 'patch') return '㩒住' + use + ' 補窿！';
-  if (W.b.x - W.storm < 930) return '避風暴！搵綠色順風層';
+  if (W.hit > 0 && W.why === '撞山') return '撞山！' + stove;
+  if (W.b.x - W.storm < 930) {
+    const wind = G.windAt(W, W.b.x, W.b.y - 60);
+    if (wind < 0) return '逆風！避風暴要轉去綠色風層';
+    if (wind >= 175) return '順風逃離風暴，留意下一段';
+    return '避風暴！搵綠色順風層';
+  }
   if (m.carry === 'coal' && W.fuel < 84) return stove;
   if (G.nextV(W) < 450) {
     if (cargo) return '見綠圈，用' + fire + '掟貨！';
