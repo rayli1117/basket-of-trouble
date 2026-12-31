@@ -2,6 +2,7 @@
 (function () {
 'use strict';
 const { C, LEVELS, clamp, rnd } = G, INK = '#2b1b33';
+const tr = Lang.t;
 const COL = ['#ffcf33', '#43c6ff', '#ff6fae', '#7ddc5a'], EMO = ['升高啲！', '落低啲！', '入煤呀！', '救命呀！', '收到！'];
 const FONT = '"LXGW Marker Gothic","PingFang HK","Microsoft JhengHei",sans-serif';
 // sky top, sky bottom, far hills, near hills, ground, grass, sun
@@ -96,24 +97,24 @@ function pop(text, color = '#fff') {
 function event(e) {
   const [, k, x, y, a] = e; Sfx.play(k);
   if (k === 'go') resetEffects();
-  else if (k === 'load') { burst(x, y, 14, ['#ff9d2e', '#ffd84a', '#3a2c40'], 170, 180); pop('+' + C.COAL + ' 燃料', '#ffd84a'); }
-  else if (k === 'dunk') { burst(x, y, 26, ['#ff9d2e', '#ffd84a', '#fff'], 260, 200); pop('遠射入爐！', '#9dffcf'); }
-  else if (k === 'catch') pop('接到！', '#a8ecff');
+  else if (k === 'load') { burst(x, y, 14, ['#ff9d2e', '#ffd84a', '#3a2c40'], 170, 180); pop('+' + C.COAL + tr(' 燃料'), '#ffd84a'); }
+  else if (k === 'dunk') { burst(x, y, 26, ['#ff9d2e', '#ffd84a', '#fff'], 260, 200); pop(tr('遠射入爐！'), '#9dffcf'); }
+  else if (k === 'catch') pop(tr('接到！'), '#a8ecff');
   else if (k === 'grab') { burst(x, y, 12, ['#fff', '#ffd84a'], 190, 40); }
-  else if (k === 'kit') { burst(x, y, 16, ['#7ddc5a', '#fff'], 180, 60); pop('個籃補返好 +22', '#b4ff9c'); }
-  else if (k === 'bird') { burst(x, y, 16, ['#fff', '#dfe6ee'], 220, 30, 8, 1); pop('走啦！'); }
-  else if (k === 'hole') { burst(x, y, 14, ['#ff6b5a', '#fff'], 200); pop('穿窿喇！跳上去補', '#ffb0a0'); }
-  else if (k === 'patched') { burst(x, y, 14, ['#7ddc5a', '#fff'], 150); pop('補好！', '#b4ff9c'); }
-  else if (k === 'crash') { shake = 18; burst(x, y, 24, ['#a98a66', '#e8d6b8'], 300, 120, 10); pop(a ? '砰！撞山喇' : '砰！落得太快', '#ffb0a0'); }
-  else if (k === 'bolt') { shake = 14; flash = .3; hatch = .28; pop('劈中喇！快啲離開黑雲', '#fff3a0'); }
+  else if (k === 'kit') { burst(x, y, 16, ['#7ddc5a', '#fff'], 180, 60); pop(tr('個籃補返好 +22'), '#b4ff9c'); }
+  else if (k === 'bird') { burst(x, y, 16, ['#fff', '#dfe6ee'], 220, 30, 8, 1); pop(tr('走啦！')); }
+  else if (k === 'hole') { burst(x, y, 14, ['#ff6b5a', '#fff'], 200); pop(tr('穿窿喇！跳上去補'), '#ffb0a0'); }
+  else if (k === 'patched') { burst(x, y, 14, ['#7ddc5a', '#fff'], 150); pop(tr('補好！'), '#b4ff9c'); }
+  else if (k === 'crash') { shake = 18; burst(x, y, 24, ['#a98a66', '#e8d6b8'], 300, 120, 10); pop(a ? tr('砰！撞山喇') : tr('砰！落得太快'), '#ffb0a0'); }
+  else if (k === 'bolt') { shake = 14; flash = .3; hatch = .28; pop(tr('劈中喇！快啲離開黑雲'), '#fff3a0'); }
   else if (k === 'rock') { shake = 12; burst(x, y, 24, ['#ff7a3c', '#5a3050'], 280, 80, 10); }
-  else if (k === 'deliver') { receipt = { offset: x, points: a, age: 0 }; pop(a > 1 ? '山羊送到農場！+3' : '送到！+1', '#fff3a0'); }
+  else if (k === 'deliver') { receipt = { offset: x, points: a, age: 0 }; pop(a > 1 ? tr('山羊送到農場！+3') : tr('送到！+1'), '#fff3a0'); }
   else if (k === 'scrape') { shake = Math.max(shake, 6); burst(-60, y, 10, ['#a98a66', '#e8d6b8'], 260, 60, 9); scrapeUntil = tm + 1.45; }
   else if (k === 'smash') { burst(x, y, 12, ['#b88a5a', '#e8c89a'], 200); }
-  else if (k === 'baa') pop('咩～', '#fff');
-  else if (k === 'butt') { burst(x, y, 10, ['#fff', '#ffd84a'], 220); pop('頂你！', '#ffd84a'); }
-  else if (k === 'pull') { rescued = { side: Math.sign(x), age: 0 }; pop('拉返上嚟！', '#b4ff9c'); }
-  else if (k === 'fall') pop((x < 0 ? '左邊' : '右邊') + '跌咗出去！', '#ffb0a0');
+  else if (k === 'baa') pop(tr('咩～'), '#fff');
+  else if (k === 'butt') { burst(x, y, 10, ['#fff', '#ffd84a'], 220); pop(tr('頂你！'), '#ffd84a'); }
+  else if (k === 'pull') { rescued = { side: Math.sign(x), age: 0 }; pop(tr('拉返上嚟！'), '#b4ff9c'); }
+  else if (k === 'fall') pop((x < 0 ? tr('左邊') : tr('右邊')) + tr('跌咗出去！'), '#ffb0a0');
   else if (k === 'gust') shake = 8;
   else if (k === 'emo') emotes[x] = { t: 2.6, k: a };
 }
@@ -248,8 +249,8 @@ function labels(s) {
     const side = Math.sign(p.x);
     const x = p.hang ? side * (C.HB + 161) : p.x;
     const head = p.hang ? 92 - 40 * hanging[side > 0 ? 1 : 0]++ : p.y - (m.carry ? 130 : 90);
-    const timer = p.hang && m.hang > 0 ? ' · ' + Math.ceil(m.hang) + '秒爬返' : '';
-    const caption = 'P' + (m.slot + 1) + (mine ? ' 你' : timer ? '' : ' ' + Array.from(m.n).slice(0, 6).join('')) + timer;
+    const timer = p.hang && m.hang > 0 ? ' · ' + Math.ceil(m.hang) + tr('秒爬返') : '';
+    const caption = 'P' + (m.slot + 1) + (mine ? tr(' 你') : timer ? '' : ' ' + Array.from(Lang.name(m)).slice(0, 6).join('')) + timer;
     g.font = '20px ' + FONT;
     const width = Math.min(164, g.measureText(caption).width + 20);
     const w = call ? Math.max(width, 112) : width;
@@ -266,7 +267,7 @@ function labels(s) {
     g.fillStyle = mine ? INK : '#fff'; g.fillText(caption, x, y + 1, width - 14);
     if (call) {
       box(x - 56, y - 55, 112, 34, 12, '#fff', 3);
-      txt(EMO[call.k], x, y - 37, 21, INK, 'center', null);
+      txt(tr(EMO[call.k]), x, y - 37, 21, INK, 'center', null);
     }
   }
 }
@@ -309,7 +310,7 @@ function land(W, L, T, R, B, c) {
     g.beginPath(); g.moveTo(pts[0][0], B + 20); for (const p of pts) g.lineTo(p[0], p[1]); g.lineTo(pts[pts.length - 1][0], B + 20); g.closePath(); g.fillStyle = c[4]; g.fill(); g.lineJoin = 'round'; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1] + 8) : g.moveTo(p[0], p[1] + 8)); g.lineWidth = 26; g.strokeStyle = INK; g.stroke(); g.lineWidth = 16; g.strokeStyle = c[5]; g.stroke();
     g.fillStyle = 'rgba(0,0,0,.13)'; for (let i = Math.floor(L / 90); i < R / 90; i++) { const x = i * 90 + 30, y = -G.ground(W, x) + 60 + rnd(i, 7, 7, 7) * 200; g.beginPath(); g.ellipse(x, y, 16 + rnd(i, 8, 1, 1) * 18, 9, 0, 0, 7); g.fill(); } }
   for (let s = s0; s <= s1; s++) { const o = G.seg(W, s); if (o.village) village(W, o.village, look); if (o.cloud) { const y = -(o.cloud.b + .5) * C.BAND; cloudBlob(o.cloud.x, y - 8, o.cloud.w, 330, INK, s); cloudBlob(o.cloud.x, y, o.cloud.w - 8, 300, '#4e4a72', s); cloudBlob(o.cloud.x, y - 34, o.cloud.w - 60, 190, '#6d6894', s + 50); for (let i = -1; i <= 1; i++) if (quiet ? i === 0 : Math.sin(tm * 5 + i * 2 + s) > .2) { const x = o.cloud.x + i * o.cloud.w * .55; P(() => { g.moveTo(x + 8, y - 60); g.lineTo(x - 22, y + 8); g.lineTo(x - 2, y + 8); g.lineTo(x - 14, y + 66); g.lineTo(x + 26, y - 14); g.lineTo(x + 4, y - 14); g.closePath(); }); shape('#ffe14a', 5); } } }
-  if (LEVELS[W.lv].len < 1e5) { const x = LEVELS[W.lv].len * C.SEG; if (x > L - 200 && x < R + 200) { for (let y = Math.floor(T / 60) * 60; y < B; y += 60) for (let i = 0; i < 2; i++) { g.fillStyle = ((y / 60 & 1) ^ i) ? '#fff' : INK; g.fillRect(x + i * 30 - 30, y, 30, 60); } box(x - 90, clamp(W.b.y - 260, T, B), 180, 84, 14, '#ff5f7e', 6); txt('終點', x, clamp(W.b.y - 260, T, B) + 43, 50); } }
+  if (LEVELS[W.lv].len < 1e5) { const x = LEVELS[W.lv].len * C.SEG; if (x > L - 200 && x < R + 200) { for (let y = Math.floor(T / 60) * 60; y < B; y += 60) for (let i = 0; i < 2; i++) { g.fillStyle = ((y / 60 & 1) ^ i) ? '#fff' : INK; g.fillRect(x + i * 30 - 30, y, 30, 60); } box(x - 90, clamp(W.b.y - 260, T, B), 180, 84, 14, '#ff5f7e', 6); txt(tr('終點'), x, clamp(W.b.y - 260, T, B) + 43, 50); } }
 }
 function nearVillage(W, x) { const v = G.seg(W, Math.floor(x / C.SEG)).village; return v && Math.abs(x - v.x) < v.w + 60; }
 function tree(x, y, s, look, r) { g.save(); g.translate(x, y); g.scale(s, s); if (look === 1 && r < .16) { P(() => { g.moveTo(-26, 0); g.lineTo(-16, -120); g.lineTo(16, -120); g.lineTo(26, 0); g.closePath(); }); shape('#fff1d2', 5); P(() => { g.moveTo(-20, -118); g.lineTo(0, -146); g.lineTo(20, -118); g.closePath(); }); shape('#d8574a', 5); g.translate(0, -118); g.rotate(tm * 1.4); for (let i = 0; i < 4; i++) { g.rotate(1.571); box(-6, -78, 17, 70, 3, '#ffe0a0', 4); } ell(0, 0, 7, 7, INK, 0); }
@@ -346,7 +347,7 @@ function frame(s) {
   g.save(); g.translate(L, T); storm(W, k); g.restore();
   g.save(); g.translate(b.x, b.y); g.rotate(W.tilt); envelope(W); basketBack(W);
   const hint = W.ph === 'play' ? flightHint(W, s, tm < scrapeUntil && W.b.vy >= -1) : '';
-  if (hint.includes('中間個爐')) {
+  if (hint.includes(Lang.en ? 'burner' : '中間個爐')) {
     box(-34, -84, 68, 89, 14, null, 8, INK);
     box(-34, -84, 68, 89, 14, null, 5, '#ffcf33');
   }
@@ -362,7 +363,7 @@ function frame(s) {
   labels(s);
   g.rotate(-W.tilt);
   pops = pops.filter(p => (p.life -= dt) > 0);
-  if (s.ctx) { const p = s.me, no = s.ctx.k === 'no', t = (no || s.touch ? '' : 'F  ') + s.ctx.t; g.font = `22px ${FONT}`; const w = g.measureText(t).width + 30, x = p.x * Math.cos(W.tilt) - p.y * Math.sin(W.tilt), y = 72; box(x - w / 2, y, w, 40, 11, no ? '#6b6078' : INK, 4, no ? '#b0a6bc' : '#ffcf33'); txt(t, x, y + 21, 22, no ? '#eee' : '#ffe9a0', 'center', null); }
+  if (s.ctx) { const p = s.me, no = s.ctx.k === 'no', t = (no || s.touch ? '' : 'F  ') + Lang.action(W, s.ctx); g.font = `22px ${FONT}`; const w = g.measureText(t).width + 30, x = p.x * Math.cos(W.tilt) - p.y * Math.sin(W.tilt), y = 72; box(x - w / 2, y, w, 40, 11, no ? '#6b6078' : INK, 4, no ? '#b0a6bc' : '#ffcf33'); txt(t, x, y + 21, 22, no ? '#eee' : '#ffe9a0', 'center', null); }
   if (hatch > 0) { for (const [w, q] of [[18, 'rgba(170,190,255,.7)'], [7, '#fff']]) { g.lineWidth = w; g.strokeStyle = q; g.beginPath(); let x = 60, y = -640; g.moveTo(x, y); for (let i = 0; i < 8; i++) g.lineTo(x = (rnd(i, Math.floor(tm * 30), 1, 2) - .5) * 160 * (1 - i / 9), y += 76); g.stroke(); } }
   g.restore(); if (W.ph === 'play') guide(W, s, L, R, B); g.restore();
   if (flash > 0) { g.fillStyle = `rgba(240,240,255,${flash * 2})`; g.fillRect(0, 0, view.w, view.h); }
@@ -370,9 +371,9 @@ function frame(s) {
 }
 /* Villages below the screen still show along its bottom edge, and a carried parcel shows where it would land. */
 function guide(W, s, L, R, B) {
-  const y = B - 96; for (let q = Math.floor(L / C.SEG); q <= Math.floor(R / C.SEG); q++) { const v = G.seg(W, q).village; if (!v || v.x + v.w < L || v.x - v.w > R || B > -40) continue; box(v.x - v.w, y + 14, v.w * 2, 18, 6, '#ff5f7e', 5); thing('box', v.x, y + 14, 0, .9); txt('▼ 村莊喺下面 ▼', v.x, y - 36, 24, '#ffe9f0'); }
+  const y = B - 96; for (let q = Math.floor(L / C.SEG); q <= Math.floor(R / C.SEG); q++) { const v = G.seg(W, q).village; if (!v || v.x + v.w < L || v.x - v.w > R || B > -40) continue; box(v.x - v.w, y + 14, v.w * 2, 18, 6, '#ff5f7e', 5); thing('box', v.x, y + 14, 0, .9); txt(tr('▼ 村莊喺下面 ▼'), v.x, y - 36, 24, '#ffe9f0'); }
   deliveryMark(s.b, L, R, B);
-  if (s.aim && s.aim.throw && s.players.some(q => q.p === s.me && (q.m.carry === 'box' || q.m.carry === 'goat'))) { const a = s.aim, l = G.landing(W, a.x, a.y, a.vx, a.vy); if (l) { const Y = Math.min(-G.ground(W, l.x), y + 14), c = l.ok ? '#7ddc5a' : '#ffffff'; g.lineWidth = 5; ell(l.x, Y, 34, 11, null, 9); ell(l.x, Y, 34, 11, null, 5, c); txt(l.ok ? '掟得！' : '▼', l.x, Y - (l.ok ? 72 : 34), l.ok ? 30 : 24, c); } }
+  if (s.aim && s.aim.throw && s.players.some(q => q.p === s.me && (q.m.carry === 'box' || q.m.carry === 'goat'))) { const a = s.aim, l = G.landing(W, a.x, a.y, a.vx, a.vy); if (l) { const Y = Math.min(-G.ground(W, l.x), y + 14), c = l.ok ? '#7ddc5a' : '#ffffff'; g.lineWidth = 5; ell(l.x, Y, 34, 11, null, 9); ell(l.x, Y, 34, 11, null, 5, c); txt(l.ok ? tr('掟得！') : '▼', l.x, Y - (l.ok ? 72 : 34), l.ok ? 30 : 24, c); } }
 }
 let lowT = 0;
 function bar(x, y, w, v, col, label) { box(x, y, w, 28, 9, INK, 0); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + 5, y + 5, w - 10, 18); g.fillStyle = col; g.fillRect(x + 5, y + 5, (w - 10) * clamp(v, 0, 1), 18); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x + 5, y + 5, (w - 10) * clamp(v, 0, 1), 5); txt(label, x + 12, y + 15, 18, '#fff', 'left', INK, 5); }
@@ -380,18 +381,18 @@ function hud(W, hint) {
   const w = view.w, k = 1, L = LEVELS[W.lv], gl = G.goals(W), endless = L.len > 1e5, t = W.T - W.t0; g.save(); if (view.css < .55) { const z = .55 / view.css; g.scale(z, z); hudIn(W, hint, view.w / z, view.h / z, L, gl, endless, t); } else hudIn(W, hint, view.w, view.h, L, gl, endless, t); g.restore();
 }
 function hudIn(W, hint, w, h, L, gl, endless, t) {
-  const low = W.fuel < 25; bar(20, 18, 250, W.hp / 100, W.hp < 35 ? '#ff4b3a' : '#7ddc5a', '個籃 ' + Math.ceil(W.hp)); bar(20, 54, 250, W.fuel / 100, low && (quiet || Math.sin(tm * 6) > 0) ? '#ff4b3a' : '#ffb52e', '燃料 ' + Math.ceil(W.fuel));
+  const low = W.fuel < 25; bar(20, 18, 250, W.hp / 100, W.hp < 35 ? '#ff4b3a' : '#7ddc5a', tr('個籃 ') + Math.ceil(W.hp)); bar(20, 54, 250, W.fuel / 100, low && (quiet || Math.sin(tm * 6) > 0) ? '#ff4b3a' : '#ffb52e', tr('燃料 ') + Math.ceil(W.fuel));
   // Both valves may be open together. Show this even without particles or audio.
-  if (W.blast) txt('▲噴火', 198, 69, 18, '#ffe589', 'right', INK, 5);
-  if (W.vent) txt('▼放氣', 260, 69, 18, '#a8ecff', 'right', INK, 5);
+  if (W.blast) txt(tr('▲噴火'), 198, 69, 18, '#ffe589', 'right', INK, 5);
+  if (W.vent) txt(tr('▼放氣'), 260, 69, 18, '#a8ecff', 'right', INK, 5);
   thing('box', 42, 130, 0, .95); txt(String(W.score), 74, 114, 38, '#fff', 'left'); if (!endless) { g.font = `38px ${FONT}`; const x = 90 + g.measureText(String(W.score)).width; [1, 2].forEach((i) => { const ok = W.score >= gl[i]; txt('★', x + i * 74 - 52, 113, 26, ok ? '#ffcf33' : '#8d829c', 'center'); txt(String(gl[i]), x + i * 74 - 36, 115, 20, ok ? '#ffcf33' : '#fff', 'left'); }); }
   /* route */
   const slim = w < 900; if (slim) { g.save(); g.translate(-40, 150); } const rw = slim ? 330 : Math.min(520, w * .36), rx = slim ? 60 : (w - rw) / 2, tot = endless ? 0 : L.len * C.SEG; box(rx, 22, rw, 16, 8, INK, 0);
-  if (!endless) { const f = clamp(W.b.x / tot, 0, 1), q = clamp(W.storm / tot, 0, 1); box(rx + 3, 25, Math.max(8, (rw - 6) * f), 10, 5, '#ffcf33', 0); box(rx + 3, 25, Math.max(6, (rw - 6) * q), 10, 5, '#8a5fc0', 0); for (let i = 1; i < L.len; i++) if (G.seg(W, i).village) { const x = rx + 3 + (rw - 6) * G.seg(W, i).village.x / tot; g.fillStyle = '#ff6fae'; g.fillRect(x - 2, 20, 4, 20); } mini(rx + 3 + (rw - 6) * f, 36); txt('終點', rx + rw + 34, 30, 20); }
-  const lead = W.b.x - W.storm - 230; txt(endless ? G.dist(W) + ' 米' : lead < 700 ? '風暴就喺後面！' : L.n, w / 2, 72, endless ? 38 : 24, lead < 700 ? '#ffb0ff' : '#fff'); if (endless && lead < 700) txt('風暴就喺後面！', w / 2, 112, 24, '#ffb0ff'); if (slim) g.restore();
+  if (!endless) { const f = clamp(W.b.x / tot, 0, 1), q = clamp(W.storm / tot, 0, 1); box(rx + 3, 25, Math.max(8, (rw - 6) * f), 10, 5, '#ffcf33', 0); box(rx + 3, 25, Math.max(6, (rw - 6) * q), 10, 5, '#8a5fc0', 0); for (let i = 1; i < L.len; i++) if (G.seg(W, i).village) { const x = rx + 3 + (rw - 6) * G.seg(W, i).village.x / tot; g.fillStyle = '#ff6fae'; g.fillRect(x - 2, 20, 4, 20); } mini(rx + 3 + (rw - 6) * f, 36); txt(tr('終點'), rx + rw + 34, 30, 20); }
+  const lead = W.b.x - W.storm - 230; txt(endless ? G.dist(W) + tr(' 米') : lead < 700 ? tr('風暴就喺後面！') : tr(L.n), w / 2, 72, endless ? 38 : 24, lead < 700 ? '#ffb0ff' : '#fff'); if (endless && lead < 700) txt(tr('風暴就喺後面！'), w / 2, 112, 24, '#ffb0ff'); if (slim) g.restore();
   /* wind table: every altitude, now and next */
-  const gx = w - 164, gy = Math.max(112, 62 / Math.max(view.css, .55) + 38), bh = 52, sg = Math.floor(W.b.x / C.SEG), A = G.seg(W, sg).wind, N = G.seg(W, sg + 1), a = clamp(-W.b.y / C.BAND, 0, 5); box(gx - 12, gy - 34, 160, bh * 5 + 46, 12, 'rgba(43,27,51,.86)', 0); txt('而家', gx + 38, gy - 16, 17, '#fff', 'center', null); txt('前面', gx + 104, gy - 16, 17, '#fff', 'center', null);
-  for (let i = 0; i < 5; i++) { const y = gy + (4 - i) * bh; for (const [v, x, seg] of [[A[i], gx + 6, G.seg(W, sg)], [N.wind[i], gx + 74, N]]) { const cl = seg.cloud && seg.cloud.b === i, pk = seg.peak && seg.peak.h > i * C.BAND + 90; box(x, y + 3, 62, bh - 6, 7, v < 0 ? '#c23a56' : v >= 175 ? '#2f9e6e' : v >= 100 ? '#47739e' : '#5d5673', 0); const n = v < 0 ? 1 : v >= 175 ? 3 : v >= 100 ? 2 : 1, d = v < 0 ? -1 : 1; g.fillStyle = '#fff'; for (let j = 0; j < n; j++) { const cx = x + 31 + (j - (n - 1) / 2) * 16, cy = y + (cl || pk ? 17 : bh / 2); g.beginPath(); g.moveTo(cx + d * 8, cy); g.lineTo(cx - d * 6, cy - 8); g.lineTo(cx - d * 6, cy + 8); g.fill(); } if (cl) txt('雷雲', x + 31, y + 37, 15, '#ffe14a', 'center', null); else if (pk) txt('有山', x + 31, y + 37, 15, '#ffd9b0', 'center', null); } }
+  const gx = w - 164, gy = Math.max(112, 62 / Math.max(view.css, .55) + 38), bh = 52, sg = Math.floor(W.b.x / C.SEG), A = G.seg(W, sg).wind, N = G.seg(W, sg + 1), a = clamp(-W.b.y / C.BAND, 0, 5); box(gx - 12, gy - 34, 160, bh * 5 + 46, 12, 'rgba(43,27,51,.86)', 0); txt(tr('而家'), gx + 38, gy - 16, 17, '#fff', 'center', null); txt(tr('前面'), gx + 104, gy - 16, 17, '#fff', 'center', null);
+  for (let i = 0; i < 5; i++) { const y = gy + (4 - i) * bh; for (const [v, x, seg] of [[A[i], gx + 6, G.seg(W, sg)], [N.wind[i], gx + 74, N]]) { const cl = seg.cloud && seg.cloud.b === i, pk = seg.peak && seg.peak.h > i * C.BAND + 90; box(x, y + 3, 62, bh - 6, 7, v < 0 ? '#c23a56' : v >= 175 ? '#2f9e6e' : v >= 100 ? '#47739e' : '#5d5673', 0); const n = v < 0 ? 1 : v >= 175 ? 3 : v >= 100 ? 2 : 1, d = v < 0 ? -1 : 1; g.fillStyle = '#fff'; for (let j = 0; j < n; j++) { const cx = x + 31 + (j - (n - 1) / 2) * 16, cy = y + (cl || pk ? 17 : bh / 2); g.beginPath(); g.moveTo(cx + d * 8, cy); g.lineTo(cx - d * 6, cy - 8); g.lineTo(cx - d * 6, cy + 8); g.fill(); } if (cl) txt(tr('雷雲'), x + 31, y + 37, 15, '#ffe14a', 'center', null); else if (pk) txt(tr('有山'), x + 31, y + 37, 15, '#ffd9b0', 'center', null); } }
   const my = gy + (5 - a) * bh; P(() => { g.moveTo(gx + 2, my); g.lineTo(gx - 20, my - 12); g.lineTo(gx - 20, my + 12); g.closePath(); }); shape('#ffcf33', 4); if (Math.abs(W.b.vy) > 25) txt(W.b.vy < 0 ? '▲' : '▼', gx - 38, my, 24, W.b.vy < 0 ? '#ffb52e' : '#8fd8ff');
   /* what matters right now */
   const m = hint;
@@ -402,7 +403,7 @@ function hudIn(W, hint, w, h, L, gl, endless, t) {
     g.font = size + 'px ' + FONT;
     const mw = g.measureText(m).width + 44;
     box(mx - mw / 2, my - 25, mw, 50, 16, 'rgba(43,27,51,.92)', 0);
-    txt(m, mx, my, size, m.includes('！') ? '#fff3a0' : '#fff', 'center', null);
+    txt(m, mx, my, size, /[!！]/.test(m) ? '#fff3a0' : '#fff', 'center', null);
   }
   pops.forEach((p, i) => {
     g.globalAlpha = Math.min(1, p.life * 3);

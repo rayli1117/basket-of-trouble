@@ -3,7 +3,8 @@
 'use strict';
 const { C, LEVELS, num, clamp } = G, $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return localStorage.getItem('basket.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('basket.' + k, v); } catch {} } };
-const me = { n: store.get('name', '') || '飛行員' + Math.floor(Math.random() * 90 + 10), sk: num(+store.get('skin', Math.floor(Math.random() * 4))) & 3 };
+const tr = Lang.t;
+const me = { n: store.get('name', '') || tr('飛行員') + Math.floor(Math.random() * 90 + 10), sk: num(+store.get('skin', Math.floor(Math.random() * 4))) & 3 };
 let level = clamp(num(+store.get('level', 0)) | 0, 0, 5), stars = []; try { stars = JSON.parse(store.get('stars', '[]')); } catch {} if (!Array.isArray(stars)) stars = []; let best = num(+store.get('far', 0));
 let W = G.newWorld(7, level), body = G.newBody(), net = null, code = '', host = true, hostId = '', myId = 'me', inGame = false, menuOpen = false;
 let seen = new Map(), acts = [], seq = 0, lastEv = 0, first = true, runSeen = -1, others = new Map(), bots = new Map(), pubT = 0, tick = 0, joinedAt = 0, hostSeen = 0, snapT = -1, err = { x: 0, y: 0 }, lost = 0, savedRun = -1, fireQ = null, newBest = false;
@@ -43,13 +44,13 @@ function reset() { body = G.newBody(); others.clear(); bots.clear(); seen.clear(
 const go = () => G.startRun(W, Math.random() * 1e9, level);
 function solo(n) { leave(); W = G.newWorld(Math.random() * 1e9, level); inGame = true; G.addPlayer(W, myId, me); for (let i = 0; i < n; i++) addBot(); go(); ui(); }
 async function open(c, create) {
-  leave(); busy(create ? '開緊房…' : '搵緊間房…'); const wait = (t, f) => new Promise(async r => { const t0 = performance.now(); while (net && !f() && performance.now() - t0 < t) { publish(); listen(); await new Promise(q => setTimeout(q, 110)); } r(); });
+  leave(); busy(create ? tr('開緊房…') : tr('搵緊間房…')); const wait = (t, f) => new Promise(async r => { const t0 = performance.now(); while (net && !f() && performance.now() - t0 < t) { publish(); listen(); await new Promise(q => setTimeout(q, 110)); } r(); });
   try {
     const n = await Net.open(c, create); net = n; code = c; myId = net.id; joinedAt = performance.now(); hostSeen = joinedAt;
     if (create) { W = G.newWorld(Math.random() * 1e9, level); G.addPlayer(W, myId, me); }
     else { host = false; await wait(9000, () => snapT >= 0); if (net !== n) return; if (snapT < 0) throw new Error('noroom'); await wait(4000, mine); if (net !== n) return; if (!mine()) throw new Error('full'); }
     inGame = true; busy(''); ui(); announce();
-  } catch (e) { leave(); busy({ offline: Net.kind === 'claude' ? '連唔到線。要用 Claude 帳戶登入，同埋俾人邀請咗入呢個頁面，先可以開房或者入房。' : '連唔到線，檢查下網絡再試。', noroom: '搵唔到「' + c + '」呢間房。檢查下房號，或者叫朋友再開過。', full: '間房滿咗喇（最多 4 個人）。' }[e.message] || '連線出錯，再試一次。'); }
+  } catch (e) { leave(); busy({ offline: Net.kind === 'claude' ? tr('連唔到線。要用 Claude 帳戶登入，同埋俾人邀請咗入呢個頁面，先可以開房或者入房。') : tr('連唔到線，檢查下網絡再試。'), noroom: Lang.en ? 'Room ' + c + ' not found. Check the code or ask the host to reopen.' : '搵唔到「' + c + '」呢間房。檢查下房號，或者叫朋友再開過。', full: tr('間房滿咗喇（最多 4 個人）。') }[e.message] || tr('連線出錯，再試一次。')); }
 }
 function leave() { if (net) net.close(); net = null; code = ''; host = true; myId = 'me'; inGame = false; menuOpen = false; W = G.newWorld(7, level); reset(); announce(); ui(); }
 function addBot() { const n = ['阿笠', '饅頭', '豆豉'].find(n => !Object.values(W.P).some(p => p.n === n)); if (!n) return; const used = Object.values(W.P).map(p => p.sk); G.addPlayer(W, 'bot-' + n, { n, sk: [0, 1, 2, 3].find(k => !used.includes(k)) ?? 0, bot: 1 }); }
@@ -72,7 +73,7 @@ function listen() {   // read what everybody last published
   if (bh) { hostSeen = now; hostId = bh.id; const T = clockOf(bh.d); if (T !== snapT) { snapT = T; const n = G.unpack(bh.d.w); if (n) adopt(n); } if (isP(bh.d.B)) for (const q of Object.keys(bh.d.B).slice(0, 3)) other(q, bh.d.B[q]); }
   else if (inGame && !host && now - hostSeen > 2600) {   // the host is gone: the next seat takes over from the last snapshot
     const live = [...seen].filter(([, s]) => now - s.at < 2500).map(([id]) => id).concat(myId).filter(id => W.P[id]).sort((a, b) => W.P[a].slot - W.P[b].slot);
-    if (net.canHost ? net.canHost() : live[0] === myId || now - hostSeen > 8000) { host = true; hostId = myId; err = { x: 0, y: 0 }; acts = []; level = W.lv; toast('房主走咗，由你接手，繼續飛！'); ui(); announce(); }
+    if (net.canHost ? net.canHost() : live[0] === myId || now - hostSeen > 8000) { host = true; hostId = myId; err = { x: 0, y: 0 }; acts = []; level = W.lv; toast(tr('房主走咗，由你接手，繼續飛！')); ui(); announce(); }
   }
 }
 const clockOf = d => num(Array.isArray(d.w.f) ? d.w.f[16] : 0);
@@ -87,10 +88,10 @@ function adopt(n) {
 function hostNet() {   // host only: seats, requests, leavers
   const now = performance.now();
   for (const [id, s] of seen) { const d = s.d; if (now - s.at > 5000 || d.h) continue; let m = W.P[id];
-    if (!m) { if (Object.keys(W.P).length >= 4) { const b = Object.keys(W.P).find(q => W.P[q].bot); if (b) { delete W.P[b]; bots.delete(b); } } m = G.addPlayer(W, id, { n: d.n, sk: d.k }); if (!m) continue; toast(m.n + ' 上咗嚟！'); ui(); }
+    if (!m) { if (Object.keys(W.P).length >= 4) { const b = Object.keys(W.P).find(q => W.P[q].bot); if (b) { delete W.P[b]; bots.delete(b); } } m = G.addPlayer(W, id, { n: d.n, sk: d.k }); if (!m) continue; toast(m.n + tr(' 上咗嚟！')); ui(); }
     if (W.ph === 'lobby') { m.n = String(d.n || '玩家').slice(0, 10); m.sk = num(d.k) & 3; }
     for (const a of Array.isArray(d.q) ? d.q.slice(0, 12) : []) if (Array.isArray(a) && num(a[0]) > m.ack) { m.ack = num(a[0]); G.act(W, id, a); } }
-  for (const id in W.P) if (id !== myId && !W.P[id].bot) { const m = W.P[id]; if (seen.has(id)) m.gone = 0; else if ((m.gone = (m.gone || 0) + 1) > 240) { toast(m.n + ' 走咗'); if (m.carry) W.items.push({ id: ++W.nid, k: m.carry, x: 0, y: -40, vx: 0, vy: 0, by: '', a: 9 }); delete W.P[id]; others.delete(id); ui(); } }
+  for (const id in W.P) if (id !== myId && !W.P[id].bot) { const m = W.P[id]; if (seen.has(id)) m.gone = 0; else if ((m.gone = (m.gone || 0) + 1) > 240) { toast(m.n + tr(' 走咗')); if (m.carry) W.items.push({ id: ++W.nid, k: m.carry, x: 0, y: -40, vx: 0, vy: 0, by: '', a: 9 }); delete W.P[id]; others.delete(id); ui(); } }
 }
 
 /* ---------- main loop ---------- */
@@ -139,11 +140,11 @@ try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMe
 /* ---------- menus ---------- */
 let lastKey = ''; const uiKey = () => Object.entries(W.P).map(([i, p]) => i + p.n + p.sk).join() + [host, W.run, W.ph, W.lv, inGame, menuOpen, hostId, savedRun === W.run];
 const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
-let toastT = 0; function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
-const busy = s => { $('msg').textContent = s; };
+let toastT = 0; function toast(s) { const t = $('toast'); t.textContent = Lang.notice(s); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+const busy = s => { $('msg').textContent = tr(s); };
 function face(k, size = 52) { const c = el('canvas', 'face'); c.width = c.height = 120; c.style.width = c.style.height = size + 'px'; R.portrait(c, k); return c; }
 const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
-function levels(box, can) { box.replaceChildren(); LEVELS.forEach((L, i) => { const b = el('button', 'lv'); b.id = box.id + i; b.append(el('b', '', L.n), el('small', '', i < 5 ? starText(num(stars[i])) : best ? '最遠 ' + best + ' 米' : '無盡')); b.title = L.d; b.setAttribute('aria-pressed', String(i === level)); b.disabled = !can; b.onclick = () => { level = i; store.set('level', i); if (inGame) W.lv = i; else W = G.newWorld(7, i); ui(); }; box.append(b); }); }
+function levels(box, can) { box.replaceChildren(); LEVELS.forEach((L, i) => { const b = el('button', 'lv'); b.id = box.id + i; b.append(el('b', '', tr(L.n)), el('small', '', i < 5 ? starText(num(stars[i])) : best ? tr('最遠 ') + best + tr(' 米') : tr('無盡'))); b.title = tr(L.d); b.setAttribute('aria-pressed', String(i === level)); b.disabled = !can; b.onclick = () => { level = i; store.set('level', i); if (inGame) W.lv = i; else W = G.newWorld(7, i); ui(); }; box.append(b); }); }
 let helpRun;
 function ui() {
   // A remote finish or restart must also release the guest's controls.
@@ -153,17 +154,18 @@ function ui() {
   lastKey = uiKey(); const ph = W.ph; if (inGame && !host) level = W.lv;
   $('title').hidden = inGame; $('room').hidden = !(inGame && ph === 'lobby'); $('end').hidden = !(inGame && ['over', 'win'].includes(ph)); $('menu').hidden = !menuOpen;
   document.body.classList.toggle('playing', inGame && ['lobby', 'play'].includes(ph)); document.body.classList.toggle('touch', isTouch);
-  levels($('lvA'), true); levels($('lvB'), host); $('lvD').textContent = LEVELS[level].d;
+  levels($('lvA'), true); levels($('lvB'), host); $('lvD').textContent = tr(LEVELS[level].d);
   if (!$('room').hidden) {
     $('code').textContent = code; const box = $('crew'); box.replaceChildren(); const n = Object.keys(W.P).length;
-    for (const [id, p] of Object.entries(W.P).sort((a, b) => a[1].slot - b[1].slot)) { const r = el('div', 'mate'); r.style.setProperty('--c', R.COL[p.slot]); r.append(face(p.sk, 44), el('b', '', p.n), el('span', 'tag', p.bot ? '電腦' : id === myId ? '你' : id === hostId ? '房主' : '')); if (p.bot && host) { const x = el('button', 'x', '踢走'); x.onclick = () => { delete W.P[id]; bots.delete(id); ui(); }; r.append(x); } box.append(r); }
-    if (n < 4) box.append(el('div', 'mate empty', `仲有 ${4 - n} 個位，等緊朋友…`)); $('addbot').hidden = !host || n >= 4; $('start').hidden = !host; $('wait').hidden = host;
+    for (const [id, p] of Object.entries(W.P).sort((a, b) => a[1].slot - b[1].slot)) { const r = el('div', 'mate'); r.style.setProperty('--c', R.COL[p.slot]); r.append(face(p.sk, 44), el('b', '', Lang.name(p)), el('span', 'tag', p.bot ? tr('電腦') : id === myId ? tr('你') : id === hostId ? tr('房主') : '')); if (p.bot && host) { const x = el('button', 'x', tr('踢走')); x.onclick = () => { delete W.P[id]; bots.delete(id); ui(); }; r.append(x); } box.append(r); }
+    if (n < 4) box.append(el('div', 'mate empty', Lang.en ? `Open seats: ${4 - n}` : `仲有 ${4 - n} 個位，等緊朋友…`)); $('addbot').hidden = !host || n >= 4; $('start').hidden = !host; $('wait').hidden = host;
   }
   if (!$('end').hidden) {
-    const win = ph === 'win', e5 = W.lv === 5, gl = G.goals(W); $('endT').textContent = win ? '到埗喇！' : e5 ? '旅程完結' : '冧籃喇…'; $('endS').textContent = win ? starText(W.stars) : e5 ? G.dist(W) + ' 米' : starText(0);
-    $('endN').textContent = win ? `送到 ${W.score} 件貨，用咗 ${Math.round(W.go)} 秒。` + (W.stars < 2 ? `送夠 ${gl[1]} 件有兩粒星。` : W.stars < 3 ? `送夠 ${gl[2]} 件有三粒星。` : '全滿分！') : `${W.why || '撞壞咗個籃'}。送到 ${W.score} 件貨，飛咗 ${G.dist(W)} 米。`; if (newBest) $('endN').textContent += ' 新紀錄！';
-    const t = $('stats'); t.replaceChildren(); const h = el('tr'); for (const s of ['', '噴火秒', '鉤中', '送貨', '救人', '跌落']) h.append(el('th', '', s)); t.append(h);
-    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', 'P' + (p.slot + 1) + ' ' + (p === mine() ? '你' : p.n)); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
+    $('toast').hidden = true;
+    const win = ph === 'win', e5 = W.lv === 5, gl = G.goals(W); $('endT').textContent = win ? tr('到埗喇！') : e5 ? tr('旅程完結') : tr('冧籃喇…'); $('endS').textContent = win ? starText(W.stars) : e5 ? G.dist(W) + tr(' 米') : starText(0);
+    $('endN').textContent = Lang.en ? Lang.result(W, gl, G.dist(W)) : win ? `送到 ${W.score} 件貨，用咗 ${Math.round(W.go)} 秒。` + (W.stars < 2 ? `送夠 ${gl[1]} 件有兩粒星。` : W.stars < 3 ? `送夠 ${gl[2]} 件有三粒星。` : '全滿分！') : `${W.why || '撞壞咗個籃'}。送到 ${W.score} 件貨，飛咗 ${G.dist(W)} 米。`; if (newBest) $('endN').textContent += tr(' 新紀錄！');
+    const t = $('stats'); t.replaceChildren(); const h = el('tr'); for (const s of ['', '噴火秒', '鉤中', '送貨', '救人', '跌落']) h.append(el('th', '', tr(s))); t.append(h);
+    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', 'P' + (p.slot + 1) + ' ' + (p === mine() ? tr('你') : Lang.name(p))); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
     $('next').hidden = !(host && win && W.lv < 4); $('again').hidden = !host; $('toroom').hidden = !(host && net); $('waitend').hidden = host;
   }
 }
@@ -175,18 +177,19 @@ function toggleMenu() {
   ui();
   if (menuOpen) $('resume').focus({ preventScroll: true });
 }
-$('name').value = me.n; $('name').addEventListener('input', e => { me.n = e.target.value.trim().slice(0, 10) || '飛行員'; store.set('name', me.n); });
+$('name').value = me.n; $('name').addEventListener('input', e => { me.n = e.target.value.trim().slice(0, 10) || tr('飛行員'); store.set('name', me.n); });
 R.init(cv);
-['柴犬', '貓', '青蛙', '企鵝'].forEach((n, i) => { const b = el('button', 'skin'); b.id = 'skin' + i; b.append(face(i), el('span', '', n)); b.setAttribute('aria-pressed', String(me.sk === i)); b.onclick = () => { me.sk = i; store.set('skin', i); document.querySelectorAll('.skin').forEach((x, j) => x.setAttribute('aria-pressed', String(i === j))); }; $('skins').append(b); });
+const skinNames = ['柴犬', '貓', '青蛙', '企鵝'];
+skinNames.forEach((n, i) => { const b = el('button', 'skin'); b.id = 'skin' + i; b.append(face(i), el('span', '', tr(n))); b.setAttribute('aria-pressed', String(me.sk === i)); b.onclick = () => { me.sk = i; store.set('skin', i); document.querySelectorAll('.skin').forEach((x, j) => x.setAttribute('aria-pressed', String(i === j))); }; $('skins').append(b); });
 const on = (id, f) => $(id).addEventListener('click', e => { Sfx.start(); Sfx.play('vote'); e.currentTarget.blur(); f(); });
-let nb = 1; on('solo', () => solo(nb)); on('botN', () => { nb = (nb + 1) % 4; $('botN').textContent = '電腦隊友：' + nb; });
-on('make', () => open(Net.newCode(), true)); $('joinF').addEventListener('submit', e => { e.preventDefault(); Sfx.start(); const c = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 4) return busy('房號係 4 個字。'); $('codeIn').blur(); open(c, false); });
+let nb = 1; on('solo', () => solo(nb)); on('botN', () => { nb = (nb + 1) % 4; $('botN').textContent = tr('電腦隊友：') + nb; });
+on('make', () => open(Net.newCode(), true)); $('joinF').addEventListener('submit', e => { e.preventDefault(); Sfx.start(); const c = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 4) return busy(tr('房號係 4 個字。')); $('codeIn').blur(); open(c, false); });
 on('addbot', () => { addBot(); ui(); }); on('start', go); on('again', go); on('next', () => { level = Math.min(4, W.lv + 1); store.set('level', level); go(); }); for (const i of ['leave', 'quit', 'endquit']) on(i, leave); on('resume', toggleMenu); on('menuB', toggleMenu);
 on('toroom', () => { const { P, run, evn, T } = W; W = Object.assign(G.newWorld(Math.random() * 1e9, level), { P, run: run + 1, evn, T }); for (const p of Object.values(P)) { p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } } ui(); });
 const soundButtons = ['snd', 'snd2', 'sndTitle'].map($);
 function showMix() {
   for (const button of soundButtons) {
-    button.textContent = '聲音：' + (Sfx.on ? '開' : '熄');
+    button.textContent = tr('聲音：') + (Sfx.on ? tr('開') : tr('熄'));
     button.setAttribute('aria-pressed', String(Sfx.on));
   }
   for (const input of document.querySelectorAll('.mixer input')) {
@@ -203,9 +206,9 @@ for (const panel of document.querySelectorAll('.mixer')) {
     if (panel.open) panel.scrollIntoView({block:'nearest'});
   };
   for (const [key, title] of [['effects', '音效'], ['music', '音樂']]) {
-    const label = el('label', '', title), input = el('input');
+    const label = el('label', '', tr(title)), input = el('input');
     input.type = 'range'; input.name = key;
-    input.setAttribute('aria-label', title);
+    input.setAttribute('aria-label', tr(title));
     input.oninput = () => { Sfx.level(key, +input.value); showMix(); };
     input.onchange = () => { if (key === 'effects') Sfx.play('vote'); };
     if (panel.closest('#menu')) input.onkeydown = e => {
@@ -215,12 +218,40 @@ for (const panel of document.querySelectorAll('.mixer')) {
   }
 }
 showMix();
-on('copy', async () => { const s = Net.kind === 'claude' ? `一齊玩《一籃子麻煩》，入房號：${code}` : location.origin + location.pathname + '#' + code; try { await navigator.clipboard.writeText(s); toast('抄咗，貼俾朋友就得'); } catch { toast('抄唔到，房號係 ' + code); } });
-$('how').textContent = Net.kind === 'claude' ? '朋友開同一個頁面，喺首頁撳你間房，或者輸入房號。' : '將連結傳俾朋友，撳入去就會直接入房。';
+on('copy', async () => { const s = Net.kind === 'claude' ? Lang.en ? `Join Basket of Trouble! Room code: ${code}` : `一齊玩《一籃子麻煩》，入房號：${code}` : location.origin + location.pathname + '#' + code; try { await navigator.clipboard.writeText(s); toast(tr('抄咗，貼俾朋友就得')); } catch { toast(tr('抄唔到，房號係 ') + code); } });
+const showInvite = () => $('how').textContent = Net.kind === 'claude' ? tr('朋友開同一個頁面，喺首頁撳你間房，或者輸入房號。') : tr('將連結傳俾朋友，撳入去就會直接入房。');
 
 /* On claude.ai, everyone with the page open can see which rooms are waiting. */
 let lobbyRoom = null; function announce() { if (lobbyRoom) lobbyRoom.presence({ rc: code && host ? code : null, rn: code && host ? me.n : null }).catch(() => {}); }
-if (Net.kind === 'claude') Net.claudeRoom().then(r => { if (!r) return; lobbyRoom = r; announce(); r.onPeers(() => { const box = $('rooms'); box.replaceChildren(); for (const p of r.peers().filter(p => !p.sameTab && /^[A-Z0-9]{4}$/.test(p.presence.rc || '')).slice(0, 5)) { const c = p.presence.rc, b = el('button', 'wide', `入 ${String(p.presence.rn || '朋友').slice(0, 10)} 間房（${c}）`); b.onclick = () => { Sfx.start(); open(c, false); }; box.append(b); } }, () => { lobbyRoom = null; }); });
+if (Net.kind === 'claude') Net.claudeRoom().then(r => { if (!r) return; lobbyRoom = r; announce(); r.onPeers(() => { const box = $('rooms'); box.replaceChildren(); for (const p of r.peers().filter(p => !p.sameTab && /^[A-Z0-9]{4}$/.test(p.presence.rc || '')).slice(0, 5)) { const c = p.presence.rc, b = el('button', 'wide');
+  b.dataset.host = String(p.presence.rn || (Lang.en ? 'Friend' : '朋友')).slice(0, 10); b.dataset.code = c;
+  showRoom(b); b.onclick = () => { Sfx.start(); open(c, false); }; box.append(b); } }, () => { lobbyRoom = null; }); });
+function showRoom(b) {
+  const {host, code} = b.dataset;
+  b.textContent = Lang.en ? `Join ${host} (${code})` : `入 ${host} 間房（${code}）`;
+}
+showInvite();
+for (const b of document.querySelectorAll('.language')) b.onclick = () => {
+  Lang.switchLanguage();
+  if (!inGame && !store.get('name', '')) {
+    me.n = tr('飛行員') + me.n.replace(/^飛行員|^Pilot/, '');
+    $('name').value = me.n;
+  }
+  document.querySelectorAll('.skin span').forEach((label, i) => {
+    label.textContent = tr(skinNames[i]);
+  });
+  for (const input of document.querySelectorAll('.mixer input')) {
+    const title = tr(input.name === 'effects' ? '音效' : '音樂');
+    input.parentNode.firstChild.data = title;
+    input.setAttribute('aria-label', title);
+  }
+  document.querySelectorAll('#rooms button').forEach(showRoom);
+  $('botN').textContent = tr('電腦隊友：') + nb;
+  $('toast').hidden = true;
+  busy('');
+  showMix(); showInvite(); ui();
+};
+$('botN').textContent = tr('電腦隊友：') + nb;
 ui(); last = painted = performance.now(); requestAnimationFrame(draw); if (document.fonts) document.fonts.load('20px "LXGW Marker Gothic"', '一籃子麻煩').catch(() => {});
 const hs = location.hash.slice(1).toUpperCase(); if (/^[A-Z0-9]{4}$/.test(hs)) open(hs, false);
 window.DEBUG = { get W() { return W; }, get body() { return body; }, get host() { return host; }, get net() { return net; }, get id() { return myId; } };
