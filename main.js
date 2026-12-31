@@ -156,14 +156,14 @@ function ui() {
   levels($('lvA'), true); levels($('lvB'), host); $('lvD').textContent = LEVELS[level].d;
   if (!$('room').hidden) {
     $('code').textContent = code; const box = $('crew'); box.replaceChildren(); const n = Object.keys(W.P).length;
-    for (const [id, p] of Object.entries(W.P).sort((a, b) => a[1].slot - b[1].slot)) { const r = el('div', 'mate'); r.style.setProperty('--c', R.COL[p.slot]); r.append(face(p.sk, 44), el('b', '', 'P' + (p.slot + 1) + ' · ' + p.n), el('span', 'tag', p.bot ? '電腦' : id === myId ? '你' : id === hostId ? '房主' : '')); if (p.bot && host) { const x = el('button', 'x', '踢走'); x.onclick = () => { delete W.P[id]; bots.delete(id); ui(); }; r.append(x); } box.append(r); }
+    for (const [id, p] of Object.entries(W.P).sort((a, b) => a[1].slot - b[1].slot)) { const r = el('div', 'mate'); r.style.setProperty('--c', R.COL[p.slot]); r.append(face(p.sk, 44), el('b', '', p.n), el('span', 'tag', p.bot ? '電腦' : id === myId ? '你' : id === hostId ? '房主' : '')); if (p.bot && host) { const x = el('button', 'x', '踢走'); x.onclick = () => { delete W.P[id]; bots.delete(id); ui(); }; r.append(x); } box.append(r); }
     if (n < 4) box.append(el('div', 'mate empty', `仲有 ${4 - n} 個位，等緊朋友…`)); $('addbot').hidden = !host || n >= 4; $('start').hidden = !host; $('wait').hidden = host;
   }
   if (!$('end').hidden) {
     const win = ph === 'win', e5 = W.lv === 5, gl = G.goals(W); $('endT').textContent = win ? '到埗喇！' : e5 ? '旅程完結' : '冧籃喇…'; $('endS').textContent = win ? starText(W.stars) : e5 ? G.dist(W) + ' 米' : starText(0);
     $('endN').textContent = win ? `送到 ${W.score} 件貨，用咗 ${Math.round(W.go)} 秒。` + (W.stars < 2 ? `送夠 ${gl[1]} 件有兩粒星。` : W.stars < 3 ? `送夠 ${gl[2]} 件有三粒星。` : '全滿分！') : `${W.why || '撞壞咗個籃'}。送到 ${W.score} 件貨，飛咗 ${G.dist(W)} 米。`; if (newBest) $('endN').textContent += ' 新紀錄！';
     const t = $('stats'); t.replaceChildren(); const h = el('tr'); for (const s of ['', '噴火秒', '鉤中', '送貨', '救人', '跌落']) h.append(el('th', '', s)); t.append(h);
-    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', p.n); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
+    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', 'P' + (p.slot + 1) + ' ' + (p === mine() ? '你' : p.n)); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
     $('next').hidden = !(host && win && W.lv < 4); $('again').hidden = !host; $('toroom').hidden = !(host && net); $('waitend').hidden = host;
   }
 }

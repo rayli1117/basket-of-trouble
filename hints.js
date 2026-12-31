@@ -11,7 +11,10 @@ function flightHint(W, s, scraping) {
     : p.y <= -40 ? '落返籃底，行去中間個爐' : to(0) + '，行去中間個爐';
   const pick = k === 'pick' && W.items.find(o => o.id === s.ctx.i)?.k;
   const cargo = m.carry === 'box' || m.carry === 'goat';
-  if (p.hang || m.hang) return s.touch ? '撳「救命」叫隊友拉你！' : '按 4 叫隊友拉你！';
+  if (p.hang || m.hang) {
+    if (G.crew(W) === 1) return '捉實！等一陣會自動爬返上嚟';
+    return s.touch ? '撳「救命」叫隊友拉你！' : '按 4 叫隊友拉你！';
+  }
   if (k === 'pull') return '撳' + use + ' ' + s.ctx.t + '！';
   if (W.fuel <= 0) {
     if (m.carry === 'coal') return '冇燃料！' + stove;
