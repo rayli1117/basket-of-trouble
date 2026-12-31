@@ -102,3 +102,44 @@ test('existing coal on deck, in transit or with a teammate takes priority over v
   m.carry = 'coal';
   assert.match(read(0),/入煤/);
 });
+
+test('deck coal beside the stove stays actionable until the real pickup boundary', () => {
+  for (const sign of [-1,1]) {
+    const {W, state, read, m} = game();
+    W.fuel = 0;
+    W.b.y = -2000;
+    W.items = W.items.filter(o => o.x === -70);
+    W.items[0].x = sign*70;
+    for (const x of [38,43.99]) {
+      assert.match(read(sign*x), sign < 0 ? /A 向左.*爐邊執煤/ : /D 向右.*爐邊執煤/);
+      assert.equal(state.ctx.k,'no');
+      G.act(W,'me',[1,'use',sign*x,0]);
+      assert.equal(m.carry,'');
+    }
+    state.touch = true;
+    assert.match(read(sign*38), sign < 0 ? /「左」.*爐邊/ : /「右」.*爐邊/);
+    assert.match(read(sign*44), /撳「用」 執煤/);
+    state.touch = false;
+    for (const x of [44,52]) {
+      assert.match(read(sign*x),/撳 F 執煤/);
+      assert.equal(state.ctx.k,'pick');
+    }
+    G.act(W,'me',[2,'use',sign*52,0]);
+    assert.equal(m.carry,'coal');
+    assert.match(read(sign*38),/撳 F 入煤/);
+    G.act(W,'me',[3,'use',sign*38,0]);
+    assert.equal(W.fuel,G.C.COAL);
+    assert.equal(W.items.length,0);
+  }
+});
+
+test('prefer the nearer coal, leave a blocked stove and step down from a perch', () => {
+  const {W,state,read} = game();
+  W.fuel = 0;
+  assert.match(read(-38),/A 向左/);
+  W.items.find(o=>o.x===-70).x = -20;
+  assert.match(read(-38),/A 向左/);
+  assert.match(read(-44),/撳 F 執煤/);
+  Object.assign(state.me,{on:'p',y:-128});
+  assert.match(read(-140),/按 S 落籃底執煤/);
+});

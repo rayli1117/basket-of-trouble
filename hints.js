@@ -36,10 +36,24 @@ function flightHint(W, s, scraping) {
     if (returning) return returning.by === local.id ? '鉤到煤！準備去中間入煤' : '隊友鉤到煤！留位畀佢入煤';
     if (cargo) return k === 'put' ? '冇燃料！撳' + use + ' 放低貨再搵煤' : '冇燃料！行開兩步放低貨再搵煤';
     if (pick === 'coal') return '冇燃料！撳' + use + ' 執煤';
-    const coal = W.items.find(o => o.k === 'coal');
-    if (coal && Math.abs(coal.x - p.x) > 40) return '冇燃料！' + to(coal.x) + ' 執煤';
+    // The stove and vent can own the use button even within pickup range.
+    // Only the actual pick context above can promise a pickup.
+    let coal;
+    for (const o of W.items) {
+      if (o.k !== 'coal' || o.y < -40 || Math.abs(o.x) > G.C.HB) continue;
+      if (!coal || Math.abs(o.x - p.x) < Math.abs(coal.x - p.x)) coal = o;
+    }
+    if (coal) {
+      if (p.on === 'p') return '冇燃料！' + (s.touch ? '撳「落」' : '按 S') + ' 落籃底執煤';
+      if (k === 'no') {
+        // For coal under the stove, leave by the edge on the coal's side.
+        const edge = (coal.x || p.x || 1) < 0 ? -G.C.HB : G.C.HB;
+        return '冇燃料！' + to(edge) + ' 行出爐邊執煤';
+      }
+      return '冇燃料！' + to(coal.x) + ' 執煤';
+    }
     if (coalInReach(W, p)) return '冇燃料！用' + fire + '鉤黃色氣球';
-    if (W.b.y < -G.C.BAND * G.C.BANDS && !coal) {
+    if (W.b.y < -G.C.BAND * G.C.BANDS) {
       if (W.heat <= 46 || W.b.vy > 0) return '停放氣，等黃色氣球入射程';
       if (k === 'vent') return '飛得太高！㩒住' + use + ' 放氣';
       if (W.vent) return '放氣緊，留意下面黃色氣球';
