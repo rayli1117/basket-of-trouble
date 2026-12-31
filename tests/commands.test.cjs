@@ -145,3 +145,38 @@ test('bot rescue is a valid target, while stale body samples cannot control a re
   assert.equal(wire.position(w,w.P.guest),null);
   assert.ok(apply(w,packet(w,3,[],-150)));
 });
+
+test('running jumps and coal loading survive all nine RTT/loss profiles', () => {
+  for (const rtt of [80,140,200]) for (const loss of [1,3,5]) {
+    const w = game(), p = {...G.newBody(),x:-60};
+    const coal = cmd(w,1,'use','pick',w.items[1].id);
+    let queue = [coal], dropped = 0, right = true, jumps = 0;
+    // At 15 Hz, feed 100 guest updates through the same validation as play.
+    // Reverse direction every crossing and jump at speed from the floor.
+    for (let i = 0; i < 100; i++) {
+      const t = i/15;
+      for (let j = 0; j < 4; j++) {
+        const n = i*4+j;
+        const run = i >= 15;
+        if (p.x > 90) right = false;
+        if (p.x < -90) right = true;
+        G.stepBody(p,{l:run&&!right,r:(n>=16&&n<32)||(run&&right),j:n===68||n===188||n===308,jh:true},
+          {tilt:0,carry:w.P.guest.carry},1/60);
+        if (p.jumped) jumps++;
+      }
+      if (i === 9) {
+        assert.equal(G.context(w,'guest',p.x,p.y).k,'load');
+        queue = [cmd(w,2,'use','load')];
+      }
+      if ((37*i+99)%100 < loss) { dropped++; continue; }
+      w.T = t + rtt/2000;
+      const d = packet(w,i+1,queue,Math.round(p.x));
+      d.p.splice(1,5,Math.round(p.y),Math.round(p.vx),Math.round(p.vy),p.f,+!!p.on);
+      assert.ok(apply(w,d),JSON.stringify({rtt,loss,i,p}));
+    }
+    assert.equal(jumps,3);
+    assert.equal(dropped,loss);
+    assert.equal(w.P.guest.ack,2);
+    assert.equal(w.fuel,100);
+  }
+});

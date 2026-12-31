@@ -161,7 +161,7 @@ async function peerNet(code, create) {
   }
   const error = await connect(create);
   if (error) throw new Error(error);
-  const tm = setInterval(() => {
+  function transmit() {
     if (hub) {
       for (const [q, t] of seen) if (Date.now() - t > 8000) {
         conns.get(q)?.close();
@@ -178,10 +178,22 @@ async function peerNet(code, create) {
         if (!mine.h) try { up.send({ i: id, d: mine }); } catch { lost(); }
       }
     }
-  }, 66);
+  }
+  // Avoid waiting a second 66 ms interval for an action or its acknowledgement.
+  // Restart the heartbeat so a priority update doesn't double the next send.
+  let tm = setInterval(transmit, 66);
+  let lastPriority = -Infinity;
   return {
     id, alive: () => hub || !!up, failed: () => failed, canHost: () => hub,
-    peers: () => all, set(d) { mine = d; },
+    peers: () => all,
+    set(d, urgent) {
+      mine = d;
+      if (!urgent || closed || Date.now() - lastPriority < 20) return;
+      lastPriority = Date.now();
+      clearInterval(tm);
+      tm = setInterval(transmit, 66);
+      transmit();
+    },
     close() { closed = true; clearInterval(tm); wipe(); }
   };
 }

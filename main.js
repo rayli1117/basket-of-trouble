@@ -6,8 +6,8 @@ const store = { get(k, d) { try { return localStorage.getItem('basket.' + k) ?? 
 const me = { n: store.get('name', '') || '飛行員' + Math.floor(Math.random() * 90 + 10), sk: num(+store.get('skin', Math.floor(Math.random() * 4))) & 3 };
 let level = clamp(num(+store.get('level', 0)) | 0, 0, 5), stars = []; try { stars = JSON.parse(store.get('stars', '[]')); } catch {} if (!Array.isArray(stars)) stars = []; let best = num(+store.get('far', 0));
 let W = G.newWorld(7, level), body = G.newBody(), net = null, code = '', host = true, hostId = '', myId = 'me', inGame = false, menuOpen = false;
-let session = 0, checkpoint = null;
-let seen = new Map(), acts = [], seq = 0, lastEv = 0, first = true, runSeen = -1, others = new Map(), bots = new Map(), pubT = 0, tick = 0, joinedAt = 0, hostSeen = 0, snapT = -1, err = { x: 0, y: 0 }, lost = 0, savedRun = -1, fireQ = null, newBest = false;
+let session = 0, checkpoint = null, urgent = false, sentUse = false;
+let seen = new Map(), acts = [], seq = 0, lastEv = 0, first = true, runSeen = -1, others = new Map(), bots = new Map(), pubT = 0, tick = 0, joinedAt = 0, hostSeen = 0, snapT = -1, err = { x: 0, y: 0 }, savedRun = -1, fireQ = null, newBest = false;
 
 /* ---------- input ---------- */
 const keys = {}, mouse = { x: 0, y: 0, live: false }; let isTouch = matchMedia('(pointer:coarse)').matches, jumpEdge = false, dropEdge = false;
@@ -50,12 +50,13 @@ for (const b of document.querySelectorAll('#pad [data-k]')) {
 for (const b of document.querySelectorAll('#emo button')) b.addEventListener('click', () => { doAct('emo', +b.dataset.e); b.blur(); });
 function doAct(k, a, b) {
   if (!mine()) return;
-  if (host) return G.act(W, myId, [++seq, k, Math.round(body.x), Math.round(body.y), a, b]);
+  if (host) { urgent = true; return G.act(W, myId, [++seq, k, Math.round(body.x), Math.round(body.y), a, b]); }
   if (k === 'use' && a === undefined) {
     const c = ctx();
     if (!c || c.hold || c.k === 'no') return;
     a = c.k; b = c.q ?? c.i;
   }
+  urgent = true;
   acts.push(CrewInput.command(W, myId, ++seq, k, a, b, snapT));
   if (acts.length > 12) acts.shift();
 }
@@ -101,7 +102,7 @@ function controllerInput(id, p, seat) {
 
 /* ---------- rooms ---------- */
 const dispB = () => ({ x: W.b.x + err.x, y: W.b.y + err.y, vx: W.b.vx, vy: W.b.vy });
-function reset() { releaseInput(); pads.reset(); locals.clear(); checkpoint = null; hostId = ''; body = G.newBody(); others.clear(); bots.clear(); seen.clear(); acts = []; seq = 0; lastEv = 0; first = true; runSeen = -1; snapT = -1; err = { x: 0, y: 0 }; lost = 0; R.clear(); }
+function reset() { releaseInput(); pads.reset(); locals.clear(); checkpoint = null; hostId = ''; body = G.newBody(); others.clear(); bots.clear(); seen.clear(); acts = []; seq = 0; lastEv = 0; first = true; runSeen = -1; snapT = -1; err = { x: 0, y: 0 }; urgent = sentUse = false; pubT = 0; R.clear(); }
 const go = () => G.startRun(W, Math.random() * 1e9, level);
 function solo(n) { leave(); W = G.newWorld(Math.random() * 1e9, level); inGame = true; G.addPlayer(W, myId, me); for (let i = 0; i < n; i++) addBot(); go(); ui(); }
 async function open(c, create) {
@@ -129,10 +130,12 @@ const isP = d => d && typeof d === 'object', r0 = Math.round;
 const packB = q => [r0(q.x), r0(q.y), r0(q.vx), r0(q.vy), q.f, q.on ? 1 : 0, q.use ? 1 : 0, q.hang ? 1 : 0, q.stun > 0 ? 1 : 0, q.inv > 0 ? 1 : 0];
 function publish() {
   if (!net) return; const d = { v: CrewInput.version, r: W.run, g: mine()?.gen || 0, s: mine()?.rs || 0, c: ++tick, h: host && inGame ? 1 : 0, n: me.n, k: me.sk, p: packB(body), q: acts };
-  if (d.h) { d.w = G.pack(W); d.B = {}; for (const [id, o] of bots) d.B[id] = packB(o.p); if (JSON.stringify(d).length > 3400) d.w.e = d.w.e.slice(-4); } net.set(d);
+  if (d.h) { d.w = G.pack(W); d.B = {}; for (const [id, o] of bots) d.B[id] = packB(o.p); if (JSON.stringify(d).length > 3400) d.w.e = d.w.e.slice(-4); }
+  net.set(d, urgent);
+  urgent = false; sentUse = body.use;
 }
 function other(id, a) {   // a remote body, eased towards what they last sent
-  let o = others.get(id); if (!o) others.set(id, o = { p: G.newBody(), ex: 0, ey: 0, raw: null }); if (o.raw === a || !Array.isArray(a)) return; o.raw = a; const p = o.p, x = clamp(num(a[0]), -900, 900), y = clamp(num(a[1]), -900, 900);
+  let o = others.get(id); if (!o) others.set(id, o = { p: G.newBody(), ex: 0, ey: 0, raw: null }); if (o.raw === a || !Array.isArray(a)) return; o.raw = a; o.coast = .12; const p = o.p, x = clamp(num(a[0]), -900, 900), y = clamp(num(a[1]), -900, 900);
   if (o.init && Math.hypot(p.x - x, p.y - y) < 220) { o.ex = p.x - x; o.ey = p.y - y; } else o.ex = o.ey = 0; o.init = 1;
   Object.assign(p, { tx: x, ty: y, vx: num(a[2]), vy: num(a[3]), f: a[4] < 0 ? -1 : 1, on: a[5] ? (y < -60 ? 'p' : 'f') : '', use: !!a[6], hang: !!a[7], stun: a[8] ? .2 : 0, inv: a[9] ? .2 : 0 });
 }
@@ -147,7 +150,7 @@ function listen() {   // read what everybody last published
       if (!host || incoming.h) other(id, incoming.p);
     }
     const d = s.d;
-    if (d.h && isP(d.w) && now - s.at < 1500 && (!bh || clockOf(d) > clockOf(bh.d))) bh = { id, d };
+    if (d.h && isP(d.w) && now - s.at < 1500 && (!bh || clockOf(d) > clockOf(bh.d))) bh = { id, d, at: s.at };
   }
   for (const [id, s] of [...seen]) if (!peers.has(id) && now - s.at > 2500 || now - s.at > 9000) { seen.delete(id); others.delete(id); }
   if (host && inGame) {
@@ -158,7 +161,7 @@ function listen() {   // read what everybody last published
     host = false; bots.clear(); seq = mine()?.ack || 0; snapT = -1; checkpoint = null; ui();
   }
   if (bh) {
-    hostSeen = now;
+    hostSeen = bh.at;
     const T = clockOf(bh.d);
     if (T !== snapT || hostId !== bh.id) {
       const n = G.unpack(bh.d.w);
@@ -205,7 +208,11 @@ function hostNet() {   // host only: seats, requests, leavers
   for (const [id, s] of seen) { const d = s.d; if (now - s.at > 5000 || d.h) continue; let m = W.P[id];
     if (!m) { if (Object.keys(W.P).length >= 4) { const b = Object.keys(W.P).find(q => W.P[q].bot); if (b) removeCrew(b); } m = G.addPlayer(W, id, { n: d.n, sk: d.k }); if (!m) continue; toast(m.n + ' 上咗嚟！'); ui(); }
     if (W.ph === 'lobby') { m.n = String(d.n || '玩家').slice(0, 10); m.sk = num(d.k) & 3; }
-    if (d.c > (m.tick || 0) && CrewInput.receive(W, id, d)) other(id, d.p);
+    const ack = m.ack;
+    if (d.c > (m.tick || 0) && CrewInput.receive(W, id, d)) {
+      other(id, d.p);
+      if (m.ack !== ack) urgent = true;
+    }
   }
   for (const id in W.P) if (id !== myId && !W.P[id].bot) {
     const m = W.P[id];
@@ -265,13 +272,41 @@ function update(dt) {
   }
   if (host) for (const id in W.P) { const q = W.P[id]; if (!q.bot) continue; let o = bots.get(id); if (!o) { bots.set(id, o = { p: G.newBody(), mem: {} }); const r = others.get(id); r ? Object.assign(o.p, r.p) : spawn(o.p, q.slot); others.delete(id); }
     applyBody(o.p, q); const r = G.think(W, id, o.p, o.mem, dt); o.p.use = r.use; for (const a of r.out) G.act(W, id, [0, ...a]); G.stepBody(o.p, r.inp, { tilt: W.tilt, carry: q.carry }, dt); bounds(o.p, id); }
-  for (const [id, o] of others) { if (bots.has(id)) continue; const p = o.p, k = Math.exp(-11 * dt); o.ex *= k; o.ey *= k; p.step += Math.abs(p.vx) * dt; if (!p.hang) { p.tx = clamp(p.tx + p.vx * dt, -420, 420); if (!p.on) { p.vy += C.GRAV * dt * .8; p.ty += p.vy * dt; if (Math.abs(p.tx) < C.HB && p.ty > 0) p.ty = 0; } } p.x = p.tx + o.ex; p.y = p.ty + o.ey; }
+  for (const [id, o] of others) {
+    if (bots.has(id)) continue;
+    // Coast through a missed sample, then hold until fresh data. Keep easing
+    // residual error even after extrapolation stops. Never move the host hitbox.
+    const p = o.p, k = Math.exp(-11 * dt), step = Math.min(o.coast, dt);
+    o.coast -= step;
+    o.ex *= k; o.ey *= k;
+    p.step += Math.abs(p.vx) * step;
+    if (!p.hang && step) {
+      p.tx = clamp(p.tx + p.vx * step, -420, 420);
+      if (!p.on) {
+        p.vy += C.GRAV * step * .8; p.ty += p.vy * step;
+        if (Math.abs(p.tx) < C.HB && p.ty > 0) p.ty = 0;
+      }
+    }
+    p.x = p.tx + o.ex; p.y = p.ty + o.ey;
+  }
   for (const e of W.ev) if (e[0] > lastEv) { lastEv = e[0]; if (inGame) R.event(e); }
   Sfx.tense(W.ph === 'play' && W.b.x - W.storm < 750);
   if (inGame && ['over', 'win'].includes(W.ph) && savedRun !== W.run) { savedRun = W.run; newBest = false; if (W.lv < 5) { if (W.stars > num(stars[W.lv])) { stars[W.lv] = W.stars; newBest = true; store.set('stars', JSON.stringify(Array.from({ length: 5 }, (_, i) => num(stars[i])))); } } else if (G.dist(W) > best) { best = G.dist(W); newBest = true; store.set('far', best); } ui(); }
   if (uiKey() !== lastKey) ui();
-  if (net && (pubT -= dt) <= 0) { pubT = .062; publish(); }
-  if (net && inGame) { const ok = net.alive() && (host || performance.now() - hostSeen < 1500); lost = ok ? 0 : lost + dt; } else lost = 0; $('lost').hidden = lost < 1;
+  if (net) {
+    // Coalesce edges within a frame. Continuous movement keeps its usual rate.
+    if (body.jumped || body.use !== sentUse) urgent = true;
+    pubT -= dt;
+    if (pubT <= 0 || (urgent && pubT <= .042)) { pubT = .062; publish(); }
+  }
+  const stale = net && inGame && !host && performance.now() - hostSeen > 850;
+  const offline = net && inGame && !net.alive();
+  const status = $('lost');
+  status.hidden = !offline && !stale;
+  if (!status.hidden) {
+    const message = offline ? '斷咗線，重新連緊…' : '等緊房主同步…';
+    if (status.textContent !== message) status.textContent = message;
+  }
 }
 const bodyOf = id => id === myId ? body : locals.has(id) ? locals.get(id) : bots.has(id) ? bots.get(id).p : (others.get(id) || {}).p;
 let last = performance.now(), clock = 0, painted = 0;

@@ -38,11 +38,11 @@ async function exercise() {
     const action = CrewInput.command(w,a.id,1,'use','pick',w.items[1].id,w.T);
     const sample = {v:CrewInput.version,c:2,h:0,r:w.run,g:w.P[a.id].gen,s:0,n:'guest',k:1,
       p:[-60,0,0,0,1,1,0,0,0,0], q:[action]};
-    a.set(sample);
+    a.set(sample,true);
     await until(() => host.peers().get(a.id)?.c === 2);
     assert.ok(CrewInput.receive(w,a.id,host.peers().get(a.id)));
     assert.equal(w.P[a.id].carry,'coal');
-    host.set({c:3,h:1,w:G.pack(w)});
+    host.set({c:3,h:1,w:G.pack(w)},true);
     await until(() => [a,b].every(r => r.peers().get(host.id)?.w?.P[a.id]?.[8] === 1));
     const saved = G.unpack(b.peers().get(host.id).w);
     assert.equal(saved.P[a.id].carry,'coal');

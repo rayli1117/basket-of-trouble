@@ -188,3 +188,41 @@ test('a rescue timeout survives migration in its last 50 ms', () => {
   for (let i = 0; i < 8; i++) G.stepWorld(n, {}, 1/60);
   assert.equal(n.P.guest.rs, 1);
 });
+
+test('priority sends skip the PeerJS heartbeat, coalesce and respect backpressure', async () => {
+  const r = rig(), net = await guest(r);
+  const c = r.peers[0].channel;
+  net.set({c:1});
+  await r.advance(45);
+  assert.equal(c.sent.length,0);
+  net.set({c:2}, true);
+  assert.equal(c.sent[0].d.c,2);
+  net.set({c:3}, true);
+  await r.advance(21);
+  assert.equal(c.sent.length,1);
+  c.dataChannel.bufferedAmount = 60000;
+  net.set({c:4}, true);
+  assert.equal(c.sent.length,1);
+  c.dataChannel.bufferedAmount = 0;
+  await r.advance(66);
+  assert.equal(c.sent[1].d.c,4);
+  net.close();
+  assert.equal(r.timers.size,0);
+});
+
+test('host can acknowledge an action without waiting for a second heartbeat', async () => {
+  const r = rig(), opening = r.open(true);
+  await r.advance(0);
+  const hub = r.peers[0], c = r.channel();
+  hub.emit('open');
+  const net = await opening;
+  hub.emit('connection', c);
+  c.emit('data',{i:'guest',d:{c:2}});
+  net.set({h:1,c:5},true);
+  assert.equal(c.sent[0].all[net.id].c,5);
+  await r.advance(65);
+  assert.equal(c.sent.length,1);
+  await r.advance(1);
+  assert.equal(c.sent.length,2);
+  net.close();
+});
