@@ -1,6 +1,19 @@
 /* Use the same local interaction that the controls offer. No simulation changes. */
+// Match the hook's launch point and lead. A yellow balloon outside the
+// assisted range is a reason to reposition, not to keep firing blindly.
+function coalInReach(W, p) {
+  const c = Math.cos(W.tilt), s = Math.sin(W.tilt);
+  const x = W.b.x + p.x * c - (p.y - 34) * s;
+  const y = W.b.y + p.x * s + (p.y - 34) * c;
+  return G.picksNear(W, W.b.x).some(o => {
+    if (o.k !== 'coal' || W.gone[o.id]) return false;
+    const lead = Math.hypot(o.x - x, o.y - y) / G.C.HOOKV;
+    return Math.hypot(o.x - x - W.b.vx * lead, G.bob(o, W.T) - y - W.b.vy * lead) < G.C.HOOK - 15;
+  });
+}
+
 function flightHint(W, s, scraping) {
-  const p = s.me, m = s.players.find(q => q.p === p)?.m;
+  const p = s.me, local = s.players.find(q => q.p === p), m = local?.m;
   if (!m || s.help) return '';
   const use = s.touch ? '「用」' : ' F', fire = s.touch ? '「鉤／掟」' : s.mouse ? '左鍵' : ' J ';
   const k = s.ctx?.k, t = W.T - W.t0;
@@ -18,11 +31,22 @@ function flightHint(W, s, scraping) {
   if (k === 'pull') return '撳' + use + ' ' + s.ctx.t + '！';
   if (W.fuel <= 0) {
     if (m.carry === 'coal') return '冇燃料！' + stove;
-    if (cargo) return '冇燃料！先掟走手上嘅貨';
+    if (Object.values(W.P).some(q => q !== m && !q.hang && q.carry === 'coal')) return '隊友有煤！叫佢去中間入煤';
+    const returning = W.hooks.find(h => h.c === 'coal');
+    if (returning) return returning.by === local.id ? '鉤到煤！準備去中間入煤' : '隊友鉤到煤！留位畀佢入煤';
+    if (cargo) return k === 'put' ? '冇燃料！撳' + use + ' 放低貨再搵煤' : '冇燃料！行開兩步放低貨再搵煤';
     if (pick === 'coal') return '冇燃料！撳' + use + ' 執煤';
     const coal = W.items.find(o => o.k === 'coal');
     if (coal && Math.abs(coal.x - p.x) > 40) return '冇燃料！' + to(coal.x) + ' 執煤';
-    return '冇燃料！用' + fire + '鉤黃色氣球';
+    if (coalInReach(W, p)) return '冇燃料！用' + fire + '鉤黃色氣球';
+    if (W.b.y < -G.C.BAND * G.C.BANDS && !coal) {
+      if (W.heat <= 46 || W.b.vy > 0) return '停放氣，等黃色氣球入射程';
+      if (k === 'vent') return '飛得太高！㩒住' + use + ' 放氣';
+      if (W.vent) return '放氣緊，留意下面黃色氣球';
+      if (p.on === 'p') return (s.touch ? '撳「落」' : '按 S') + ' 落籃底，去左邊放氣';
+      return '飛得太高！' + to(G.ST.vent) + ' 去放氣掣';
+    }
+    return '冇燃料！等黃色氣球入射程';
   }
   if (scraping) return '拖地喇！' + stove;
   if (!W.shield && G.inCloud(W, W.b.x, W.b.y - 150)) return '雷雲！快啲升高或者下降';
