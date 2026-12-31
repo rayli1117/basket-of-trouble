@@ -93,7 +93,17 @@ class PadSeats {
 // each selection because the game rebuilds its level chooser dynamically.
 function navigate(panel, edge, fallback) {
   if (!(edge.jump || edge.up || edge.down || edge.l || edge.r)) return;
-  const buttons = [...panel.querySelectorAll('button:not(:disabled)')].filter(b => b.getClientRects().length);
+  // Chromium can report rectangles for controls inside a closed disclosure.
+  const controls = 'button:not(:disabled), .mixer summary, .mixer input[type=range]';
+  const buttons = [...panel.querySelectorAll(controls)].filter(b =>
+    (b.tagName === 'SUMMARY' || !b.closest('details:not([open])')) && b.getClientRects().length);
+  const current = document.activeElement;
+  if (buttons.includes(current) && current.type === 'range' && (edge.l || edge.r)) {
+    current.value = Number(current.value) + (edge.r ? 5 : -5);
+    current.dispatchEvent(new Event('input', {bubbles:true}));
+    current.dispatchEvent(new Event('change', {bubbles:true}));
+    return;
+  }
   if (!buttons.length) return;
   let i = buttons.indexOf(document.activeElement);
   if (i < 0) i = Math.max(0, buttons.findIndex(b => b.id === fallback));

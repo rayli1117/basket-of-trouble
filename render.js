@@ -516,6 +516,9 @@ function routeHud(W, slim, w) {
 }
 function hudIn(W, hint, w, h, L, gl, endless, t) {
   const low = W.fuel < 25; bar(20, 18, 250, W.hp / 100, W.hp < 35 ? '#ff4b3a' : '#7ddc5a', '個籃 ' + Math.ceil(W.hp)); bar(20, 54, 250, W.fuel / 100, low && (quiet || Math.sin(tm * 6) > 0) ? '#ff4b3a' : '#ffb52e', '燃料 ' + Math.ceil(W.fuel));
+  // Both valves may be open together. Show this even without particles or audio.
+  if (W.blast) txt('▲噴火', 198, 69, 18, '#ffe589', 'right', INK, 5);
+  if (W.vent) txt('▼放氣', 260, 69, 18, '#a8ecff', 'right', INK, 5);
   thing('box', 42, 130, 0, .95); txt(String(W.score), 74, 114, 38, '#fff', 'left'); if (!endless) { g.font = `38px ${FONT}`; const x = 90 + g.measureText(String(W.score)).width; [1, 2].forEach((i) => { const ok = W.score >= gl[i]; txt('★', x + i * 74 - 52, 113, 26, ok ? '#ffcf33' : '#8d829c', 'center'); txt(String(gl[i]), x + i * 74 - 36, 115, 20, ok ? '#ffcf33' : '#fff', 'left'); }); }
   /* route */
   const slim = w < 900; if (slim) { g.save(); g.translate(-40, 150); } const rw = slim ? 330 : Math.min(520, w * .36), rx = slim ? 60 : (w - rw) / 2, tot = endless ? 0 : L.len * C.SEG; box(rx, 22, rw, 16, 8, INK, 0);

@@ -269,7 +269,6 @@ function update(dt) {
     applyBody(o.p, q); const r = G.think(W, id, o.p, o.mem, dt); o.p.use = r.use; for (const a of r.out) G.act(W, id, [0, ...a]); G.stepBody(o.p, r.inp, { tilt: W.tilt, carry: q.carry }, dt); bounds(o.p, id); }
   for (const [id, o] of others) { if (bots.has(id)) continue; const p = o.p, k = Math.exp(-11 * dt); o.ex *= k; o.ey *= k; p.step += Math.abs(p.vx) * dt; if (!p.hang) { p.tx = clamp(p.tx + p.vx * dt, -420, 420); if (!p.on) { p.vy += C.GRAV * dt * .8; p.ty += p.vy * dt; if (Math.abs(p.tx) < C.HB && p.ty > 0) p.ty = 0; } } p.x = p.tx + o.ex; p.y = p.ty + o.ey; }
   for (const e of W.ev) if (e[0] > lastEv) { lastEv = e[0]; if (inGame) R.event(e); }
-  Sfx.tense(W.ph === 'play' && W.b.x - W.storm < 750);
   if (inGame && ['over', 'win'].includes(W.ph) && savedRun !== W.run) { savedRun = W.run; newBest = false; if (W.lv < 5) { if (W.stars > num(stars[W.lv])) { stars[W.lv] = W.stars; newBest = true; store.set('stars', JSON.stringify(Array.from({ length: 5 }, (_, i) => num(stars[i])))); } } else if (G.dist(W) > best) { best = G.dist(W); newBest = true; store.set('far', best); } ui(); }
   if (uiKey() !== lastKey) ui();
   if (net && (pubT -= dt) <= 0) { pubT = .062; publish(); }
@@ -298,6 +297,7 @@ function draw(now) {
     }
   }
   SeatUI.update(cues, padMode);
+  Sfx.flight(W, menuOpen && !net);
   R.frame({ W, b, me: body, players, cues, pad:padMode, ctx: live ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch && !padMode, menu: !inGame || W.ph === 'lobby' });
 }
 /* A hidden tab stops painting, but the host must keep flying for everyone else. */
@@ -351,7 +351,38 @@ let nb = 1; on('solo', () => solo(nb)); on('botN', () => { nb = (nb + 1) % 4; $(
 on('make', () => open(Net.newCode(), true)); $('joinF').addEventListener('submit', e => { e.preventDefault(); Sfx.start(); const c = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 4) return busy('房號係 4 個字。'); $('codeIn').blur(); open(c, false); });
 on('addbot', () => { addBot(); ui(); }); on('start', go); on('again', go); on('next', () => { level = Math.min(4, W.lv + 1); store.set('level', level); go(); }); for (const i of ['leave', 'quit', 'endquit']) on(i, leave); on('resume', toggleMenu); on('menuB', toggleMenu);
 on('toroom', () => { const { P, generation, run, evn, T } = W; W = Object.assign(G.newWorld(Math.random() * 1e9, level), { P, generation, run: run + 1, evn, T }); for (const p of Object.values(P)) { p.motion = null; p.joined = T; p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } } ui(); });
-const snd = () => { $('snd').textContent = $('snd2').textContent = '聲音：' + (Sfx.on ? '開' : '熄'); }; snd(); for (const i of ['snd', 'snd2']) $(i).addEventListener('click', e => { Sfx.toggle(); snd(); e.currentTarget.blur(); });
+const soundButtons = ['snd', 'snd2', 'sndTitle'].map($);
+function showMix() {
+  for (const button of soundButtons) {
+    button.textContent = '聲音：' + (Sfx.on ? '開' : '熄');
+    button.setAttribute('aria-pressed', String(Sfx.on));
+  }
+  for (const input of document.querySelectorAll('.mixer input')) {
+    input.value = Sfx.level(input.name);
+    input.nextElementSibling.textContent = input.value + '%';
+    input.setAttribute('aria-valuetext', input.value + '%');
+  }
+}
+for (const button of soundButtons) button.addEventListener('click', () => {
+  Sfx.toggle(); showMix(); button.blur();
+});
+for (const panel of document.querySelectorAll('.mixer')) {
+  if (panel.tagName === 'DETAILS') panel.ontoggle = () => {
+    if (panel.open) panel.scrollIntoView({block:'nearest'});
+  };
+  for (const [key, title] of [['effects', '音效'], ['music', '音樂']]) {
+    const label = el('label', '', title), input = el('input');
+    input.type = 'range'; input.name = key;
+    input.setAttribute('aria-label', title);
+    input.oninput = () => { Sfx.level(key, +input.value); showMix(); };
+    input.onchange = () => { if (key === 'effects') Sfx.play('vote'); };
+    if (panel.closest('#menu')) input.onkeydown = e => {
+      if (e.code === 'Escape' && !e.repeat) { e.stopPropagation(); toggleMenu(); }
+    };
+    label.append(input, el('span')); panel.append(label);
+  }
+}
+showMix();
 on('copy', async () => { const s = Net.kind === 'claude' ? `一齊玩《一籃子麻煩》，入房號：${code}` : location.origin + location.pathname + '#' + code; try { await navigator.clipboard.writeText(s); toast('抄咗，貼俾朋友就得'); } catch { toast('抄唔到，房號係 ' + code); } });
 $('how').textContent = Net.kind === 'claude' ? '朋友開同一個頁面，喺首頁撳你間房，或者輸入房號。' : '將連結傳俾朋友，撳入去就會直接入房。';
 

@@ -62,6 +62,13 @@ body.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{dis
   #menu h2,#liveNotice,#controllerHelp{grid-column:1/-1;margin:0}
   #keys{grid-row:span 3;margin:4px 0;font-size:14px}
 }
+.mixer{margin-top:8px;background:#ffe8b4;border-radius:10px;padding:4px 10px}
+.mixer label{display:grid;grid-template-columns:auto 1fr 46px;align-items:center;gap:8px;font-size:16px}
+.mixer input{accent-color:#922614;min-height:36px;margin:0;padding:0;cursor:pointer}
+.mixer span{text-align:right;font-variant-numeric:tabular-nums}
+#title summary{cursor:pointer;text-align:center;padding:7px 0}
+#menu .mixer{grid-column:1/-1}
+@media(max-height:560px) and (min-width:640px){#menu .mixer{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:0}}
 body.padMode #keys b span{display:none}
 .padMode #keys b::after{content:attr(data-pad)}
 body.help #toast{top:6px;font-size:14px;pointer-events:none}
@@ -92,6 +99,7 @@ body.help #toast{top:6px;font-size:14px;pointer-events:none}
   <div id="rooms"></div><button id="make" class="go wide">開房同朋友玩</button>
   <form id="joinF"><input id="codeIn" maxlength="4" placeholder="4 位房號" aria-label="房號" autocomplete="off"><button>入房</button></form>
   <div class="row"><button id="solo">自己開波</button><button id="botN">電腦隊友：1</button></div><p id="msg" role="status"></p>
+  <details class="mixer"><summary>聲音設定</summary><button id="sndTitle" class="wide"></button></details>
 </section>
 <section id="room" class="panel" hidden>
   <div class="row" style="margin:0;align-items:center"><div id="code"></div><button id="copy">抄低邀請</button></div><p id="how" style="font-size:15px;margin:6px 0"></p>
@@ -112,6 +120,7 @@ body.help #toast{top:6px;font-size:14px;pointer-events:none}
   </div>
   <div id="keys"><b data-pad="左搖桿"><span>A D</span><span>左／右</span></b><span>行。所有人嘅重量都會令個籃傾側</span><b data-pad="A"><span>W 或 Space</span><span>跳</span></b><span>跳。補窿要跳上兩邊木板</span><b data-pad="Y ／ ↓"><span>S</span><span>落</span></b><span>由木板跳返落嚟</span><b data-pad="B"><span>左鍵或 J</span><span>鉤／掟</span></b><span>射鉤攞嘢、打海鷗。手上有嘢就係掟出去</span><b data-pad="X"><span>F 或 E</span><span>用</span></b><span>執嘢、入煤、拉隊友。㩒住就係噴火、放氣、補窿</span><b data-pad="LB 至 RT"><span>1 至 4</span><span>下方指令</span></b><span>嗌隊友</span></div>
   <button id="resume" class="go wide">繼續玩</button><button id="snd" class="wide"></button><button id="quit" class="wide">離開呢局</button>
+  <div class="mixer"></div>
 </section>
 <div id="toast" role="status" hidden></div><div id="lost" hidden>斷咗線，重新連緊…</div>
 <script src="sim.js"></script><script src="commands.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="local-ui.js"></script><script src="input.js"></script><script src="main.js"></script>
