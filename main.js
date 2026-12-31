@@ -304,12 +304,15 @@ function update(dt) {
     pubT -= dt;
     if (pubT <= 0 || (urgent && pubT <= .042)) { pubT = .062; publish(); }
   }
+  updateConnectionStatus();
+}
+function updateConnectionStatus() {
   const stale = net && inGame && !host && performance.now() - hostSeen > 850;
   const offline = net && inGame && !net.alive();
   const status = $('lost');
   status.hidden = !offline && !stale;
   if (!status.hidden) {
-    const message = offline ? '斷咗線，重新連緊…' : '等緊房主同步…';
+    const message = offline ? tr('斷咗線，重新連緊…') : tr('等緊房主同步…');
     if (status.textContent !== message) status.textContent = message;
   }
 }
@@ -442,6 +445,7 @@ function showRoom(b) {
 showInvite();
 for (const b of document.querySelectorAll('.language')) b.onclick = () => {
   Lang.switchLanguage();
+  updateConnectionStatus();
   if (!customName) {
     me.n = pilotName();
     $('name').value = me.n;

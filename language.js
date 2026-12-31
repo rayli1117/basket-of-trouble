@@ -53,6 +53,7 @@ const Lang = (() => {
     '間房滿咗喇（最多 4 個人）。': 'Room full (4 players).',
     '連線出錯，再試一次。': 'Connection failed. Try again.',
     '房號係 4 個字。': 'Enter a 4-character room code.',
+    '等緊房主同步…': 'Waiting for host sync…',
     '斷咗線，重新連緊…': 'Reconnecting…', '房主走咗，由你接手，繼續飛！': 'Host left. You’re in charge!',
     ' 上咗嚟！': ' joined!', ' 走咗': ' left.', '抄低邀請': 'Copy invite',
     '抄咗，貼俾朋友就得': 'Invite copied. Share it with friends!', '抄唔到，房號係 ': 'Copy failed. Room code: ',
