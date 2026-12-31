@@ -27,7 +27,12 @@ const pop = (x, y, s, c = '#fff', size = 30) => pops.push({ x, y, s, c, size, t:
 /* World events -> sparkles, words and sound. Particles live in basket space. */
 function event(e) {
   const [, k, x, y, a] = e; Sfx.play(k);
-  if (k === 'pump' || k === 'relay') {
+  if (k === 'deflect') {
+    Sfx.play('patched');
+    burst(x, y, 16, ['#ffae45', '#fff'], 200, 70);
+    pop(x, Math.max(-375, y + 48), '打碎咗！', '#ffdc71');
+  }
+  else if (k === 'pump' || k === 'relay') {
     const pump = k === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
     Sfx.play('patched');
     burst(x, y, 22, [color, '#fff'], 210, 150);
@@ -225,15 +230,23 @@ function hud(W, s) {
 // The two lanes show either parallel deck switches or a sequential relay.
 function routeHud(W, slim, w) {
   const job = W.job;
-  if (!job && !W.shield) return;
+  const brief = G.routeBrief(W);
+  if (!job && !W.shield && !brief) return;
   g.save();
   g.translate(20, slim ? 284 : 154);
-  const size = clamp((w - 216) / 336, .55, 1);
+  // Leave room above the compact interaction prompt at y=470.
+  const size = clamp((w - 216) / 336, .55, slim && job && brief ? .85 : 1);
   g.scale(size, size);
-  if (!job) {
+  if (brief) {
+    const y = job ? 106 : W.shield ? 48 : 0;
+    box(0, y, 336, 76, 14, 'rgba(43,27,51,.92)', 0);
+    txt(brief[0], 14, y + 21, 23, '#ffcf33', 'left', null);
+    txt(brief[1], 14, y + 53, 23, '#fff', 'left', null);
+  }
+  if (!job && W.shield) {
     box(0, 0, 206, 40, 12, INK, 0);
     txt('防雷罩  ' + Math.ceil(W.shield) + ' 秒', 103, 21, 24, '#a6f6ff', 'center', null);
-  } else {
+  } else if (job) {
     const pump = job.kind === 'pump', color = pump ? '#ffcf33' : '#a6f6ff';
     let label = pump ? '踩兩邊地板補煤' : '接力開防雷罩';
     if (!pump && job.a === 1 && W.blast) label = '鬆開爐火再放氣';

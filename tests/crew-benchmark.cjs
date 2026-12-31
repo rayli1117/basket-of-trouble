@@ -1,4 +1,4 @@
-// node tests/crew-benchmark.cjs [seeds] [bots] [route index] [optional policy: pilot|idle|single|direct]
+// node tests/crew-benchmark.cjs [seeds] [bots] [route index] [optional policy: pilot|idle|single|direct] [first seed]
 // Replay on the actual simulation clock, with separate map and event seeds.
 const assert = require('node:assert/strict');
 require('../sim.js');
@@ -53,18 +53,21 @@ function fly(seed, bots, policy, level = 0) {
       }
     }
     assert.ok(Number.isFinite(w.b.x) && Number.isFinite(w.hp));
-    return { phase: w.ph, stars: w.stars, score: w.score, time: w.go };
+    return { phase: w.ph, stars: w.stars, score: w.score, time: w.go, metres: G.dist(w) };
   } finally { Math.random = random; }
 }
 module.exports = { fly };
 if (require.main === module) {
   const [count = 100, bots = 1, level = 0] = process.argv.slice(2).map(Number);
+  const first = Number(process.argv[6] ?? 1);
+  assert.ok(Number.isSafeInteger(first) && first >= 0);
   const policies = process.argv[5] ? [process.argv[5]] : ['idle', 'single', 'direct'];
   for (const policy of policies) {
     assert.ok(['pilot', 'idle', 'single', 'direct'].includes(policy));
-    const runs = Array.from({length: count}, (_, i) => fly(i + 1, bots, policy, level));
+    const runs = Array.from({length: count}, (_, i) => fly(first + i, bots, policy, level));
     const scores = runs.map(r => r.score);
-    console.log({ policy, count, bots, level, wins: runs.filter(r => r.phase === 'win').length,
+    console.log({ policy, first, count, bots, level, meanMetres: runs.reduce((sum,r) => sum+r.metres, 0) / count,
+      wins: runs.filter(r => r.phase === 'win').length,
       timeouts: runs.filter(r => r.phase === 'play').length, three: runs.filter(r => r.stars === 3).length,
       mean: scores.reduce((a,b) => a+b) / count, range: [Math.min(...scores), Math.max(...scores)] });
   }
