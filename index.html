@@ -69,9 +69,25 @@ body.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{dis
 #title summary{cursor:pointer;text-align:center;padding:7px 0}
 #menu .mixer{grid-column:1/-1}
 @media(max-height:560px) and (min-width:640px){#menu .mixer{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:0}}
+body.padMode #keys b span{display:none}
+.padMode #keys b::after{content:attr(data-pad)}
+body.help #toast{top:6px;font-size:14px;pointer-events:none}
+#controllerHelp,#seatTools{grid-column:1/-1;margin:4px 0;font-size:15px}
+#seatTools button{min-height:34px;font-size:14px;margin:2px;padding:3px 6px;border-width:2px}
+#seatTools button[aria-pressed=true]{background:var(--yel)}
+#seatStatus{margin:4px 0}
+#seatCues{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;max-width:98vw}
+#seatCues div{background:var(--ink);border:2px solid var(--seat);border-radius:12px;color:white;padding:5px 9px;display:flex;align-items:center;gap:7px;font-size:clamp(13px,1.5vw,18px);white-space:nowrap}
+#seatCues b{background:var(--seat);color:var(--ink);padding:1px 5px;border-radius:6px}
+#seatCues span{overflow:hidden;text-overflow:ellipsis}
+.touch #seatCues{bottom:46px;max-width:max(255px,calc(100vw - 390px));display:grid;grid-template-columns:repeat(2,auto)}
+@media(orientation:portrait){.touch #seatCues{bottom:285px;max-width:98vw}}
+@media(max-width:900px){#seatCues div{gap:4px;padding:3px 5px}#seatCues{gap:3px;bottom:54px}}
+@media(max-width:630px){#seatCues{display:grid;grid-template-columns:repeat(2,auto)}}
 </style></head><body>
 <canvas id="c" aria-label="遊戲畫面"></canvas>
 <div id="top"><button id="snd2"></button><button id="menuB">選單</button></div>
+<div id="seatCues" hidden></div>
 <div id="emo"><button data-e="0">1 升高</button><button data-e="1">2 落低</button><button data-e="2">3 入煤</button><button data-e="3">4 救命</button></div>
 <div id="pad"><button class="L" data-k="l">左</button><button class="R" data-k="r">右</button><button class="D" data-k="d">落</button><button class="J" data-k="j">跳</button><button class="A" data-k="a">鉤／掟</button><button class="U" data-k="u">用</button></div>
 <div id="turn">打橫部電話會好玩啲</div>
@@ -96,12 +112,16 @@ body.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{dis
 </section>
 <section id="menu" class="panel mid" hidden>
   <h2>點玩</h2>
-  <p id="controllerHelp" hidden>手掣左搖桿行，A 跳，Y 落，X 用，B 鉤／掟，Start 選單。</p>
+  <p id="controllerHelp" hidden>Start 選單，A 確認，B 返回。LB 升高、RB 落低、LT 入煤、RT 救命。</p>
   <p id="liveNotice" hidden>連線中，開選單唔會暫停！</p>
-  <div id="keys"><b><span>A D</span><span>左／右</span></b><span>行。所有人嘅重量都會令個籃傾側</span><b><span>W 或 Space</span><span>跳</span></b><span>跳。補窿要跳上兩邊木板</span><b><span>S</span><span>落</span></b><span>由木板跳返落嚟</span><b><span>左鍵或 J</span><span>鉤／掟</span></b><span>射鉤攞嘢、打海鷗。手上有嘢就係掟出去</span><b><span>F 或 E</span><span>用</span></b><span>執嘢、入煤、拉隊友。㩒住就係噴火、放氣、補窿</span><b><span>1 至 4</span><span>下方指令</span></b><span>嗌隊友</span></div>
+  <div id="seatTools" hidden>
+    <p id="seatStatus" role="status"></p>
+    <button data-seat="0"></button><button data-seat="1"></button><button data-seat="2"></button><button data-seat="3"></button>
+  </div>
+  <div id="keys"><b data-pad="左搖桿"><span>A D</span><span>左／右</span></b><span>行。所有人嘅重量都會令個籃傾側</span><b data-pad="A"><span>W 或 Space</span><span>跳</span></b><span>跳。補窿要跳上兩邊木板</span><b data-pad="Y ／ ↓"><span>S</span><span>落</span></b><span>由木板跳返落嚟</span><b data-pad="B"><span>左鍵或 J</span><span>鉤／掟</span></b><span>射鉤攞嘢、打海鷗。手上有嘢就係掟出去</span><b data-pad="X"><span>F 或 E</span><span>用</span></b><span>執嘢、入煤、拉隊友。㩒住就係噴火、放氣、補窿</span><b data-pad="LB 至 RT"><span>1 至 4</span><span>下方指令</span></b><span>嗌隊友</span></div>
   <button id="resume" class="go wide">繼續玩</button><button id="snd" class="wide"></button><button id="quit" class="wide">離開呢局</button>
   <div class="mixer"></div>
 </section>
 <div id="toast" role="status" hidden></div><div id="lost" hidden>斷咗線，重新連緊…</div>
-<script src="sim.js"></script><script src="commands.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="input.js"></script><script src="main.js"></script>
+<script src="sim.js"></script><script src="commands.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="local-ui.js"></script><script src="input.js"></script><script src="main.js"></script>
 </body></html>
