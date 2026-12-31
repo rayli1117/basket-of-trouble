@@ -68,8 +68,41 @@ async function jumpOff(page) {
           && crew.some(p => p.slot === 1 && p.s[3] === 1);
       });
     }
-    assert.deepEqual(errors, []);
     console.log('Guest rescued host, both tabs agree');
+
+    const rescuer = await context.newPage();
+    await rescuer.goto(roomUrl, {waitUntil: 'domcontentloaded'});
+    await rescuer.fill('#codeIn', code);
+    await rescuer.click('#joinF button');
+    await rescuer.waitForFunction(() => DEBUG.W.ph === 'play' && DEBUG.W.P[DEBUG.id]?.slot === 2
+      && document.body.classList.contains('playing'));
+    await rescuer.evaluate(() => Object.assign(DEBUG.body, {x: 160, y: 0, vx: 0, vy: 0, on: 'f'}));
+    // Stage two falls one frame apart, then use the actual client prompt and F input.
+    await host.evaluate(() => {
+      const w = DEBUG.W, first = Object.keys(w.P).find(id => w.P[id].slot === 1);
+      G.act(w, first, [0, 'fall', 240, 80]);
+      G.stepWorld(w, w.pos, .016);
+      G.act(w, DEBUG.id, [0, 'fall', 240, 80]);
+    });
+    await rescuer.waitForFunction(() => {
+      const hanging = Object.values(DEBUG.W.P).filter(p => p.hang);
+      return hanging.length === 2 && hanging[0].hang === hanging[1].hang;
+    });
+    assert.equal(await rescuer.evaluate(() => {
+      const {W, id, body} = DEBUG;
+      return W.P[G.context(W, id, body.x, body.y)?.q]?.slot;
+    }), 1);
+    await rescuer.keyboard.press('f');
+    for (const page of [host, guest, rescuer]) {
+      await page.waitForFunction(() => {
+        const crew = Object.values(DEBUG.W.P);
+        return crew.some(p => p.slot === 0 && p.hang)
+          && crew.some(p => p.slot === 1 && !p.hang && p.rs === 1)
+          && crew.some(p => p.slot === 2 && p.s[3] === 1);
+      });
+    }
+    assert.deepEqual(errors, []);
+    console.log('Three tabs agree on the earlier same-rail fall after a single F press');
   } finally {
     await browser.close();
   }
