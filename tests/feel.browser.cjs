@@ -22,12 +22,12 @@ const url = (process.env.GAME_URL || 'http://localhost:3210/') + '?net=local';
     const id = await guest.evaluate(() => DEBUG.id);
     for (const p of [host,guest]) await p.evaluate(id => {
       const send = DEBUG.net.set, draw = R.frame;
-      DEBUG.net.set = d => {
+      DEBUG.net.set = (d, urgent) => {
         const s = window.link;
-        if (!s) return send(d);
+        if (!s) return send(d, urgent);
         if (s.stop || (s.i++ * 37 + 13) % 100 < s.loss) { s.drops++; return; }
         const snapshot = structuredClone(d);
-        setTimeout(() => send(snapshot), s.rtt / 2);
+        setTimeout(() => send(snapshot, urgent), s.rtt / 2);
       };
       window.samples = [];
       addEventListener('keydown', e => {
