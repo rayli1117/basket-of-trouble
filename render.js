@@ -37,15 +37,15 @@ function mark(x, y, success, age) {
   g.restore();
 }
 
-function deliveryMark(b, L, R, B) {
+function deliveryMark(b, B, place) {
   if (!receipt) return;
   const r = receipt;
   if (r.x == null) r.x = b.x + r.offset;
-  // Use the same edge strip as guide() when flying above a village.
-  const y = Math.min(B - 73, -72);
+  // Keep the receipt below the rails and above the village strip, even near the ground.
+  const y = clamp(-72, b.y + 204, B - 100);
   g.save();
   g.globalAlpha = clamp((1.45 - r.age) * 4, 0, 1);
-  const x = clamp(r.x, L + 55, R - 55);
+  const x = place(r.x, 55);
   const lift = quiet ? 0 : 12 * Math.min(1, r.age * 3);
   box(x - 43, y - 62 - lift, 88, 40, 15, '#fff4dc', 4);
   mark(x - 24, y - 42 - lift, true, r.age);
@@ -244,12 +244,16 @@ function labels(s) {
   const crew = s.players.filter(q => q.m.n).sort((a, b) => Number(b.p === s.me) - Number(a.p === s.me));
   for (const {p, m} of crew) {
     const mine = p === s.me, col = COL[m.slot], call = emotes[m.slot];
-    // Set timers outside the rail so another fall or a call cannot cover the face or the pull prompt.
-    const side = Math.sign(p.x);
-    const x = p.hang ? side * (C.HB + 161) : p.x;
-    const head = p.hang ? 92 - 40 * hanging[side > 0 ? 1 : 0]++ : p.y - (m.carry ? 130 : 90);
+    // Timers use upright side columns. A tilted basket must not carry them
+    // down into the village guide, or across a rail signal or pull prompt.
+    const side = Math.sign(m.hx || p.x);
+    const x = p.hang ? side * (C.HB + 208) : p.x;
+    const railY = Math.min(55, side * C.HB * Math.sin(s.W.tilt) + 48);
+    const head = p.hang ? railY - 40 * hanging[side > 0 ? 1 : 0]++ : p.y - (m.carry ? 130 : 90);
     const timer = p.hang && m.hang > 0 ? ' · ' + Math.ceil(m.hang) + '秒爬返' : '';
-    const caption = 'P' + (m.slot + 1) + (mine ? ' 你' : timer ? '' : ' ' + Array.from(m.n).slice(0, 6).join('')) + timer;
+    const identity = m.localSeat ? m.n : 'P' + (m.slot + 1) + (mine ? ' 你' : timer ? '' : ' ' + Array.from(m.n).slice(0, 6).join(''));
+    const caption = identity + timer;
+    if (p.hang) { g.save(); g.rotate(-s.W.tilt); }
     g.font = '20px ' + FONT;
     const width = Math.min(164, g.measureText(caption).width + 20);
     const w = call ? Math.max(width, 112) : width;
@@ -268,6 +272,7 @@ function labels(s) {
       box(x - 56, y - 55, 112, 34, 12, '#fff', 3);
       txt(EMO[call.k], x, y - 37, 21, INK, 'center', null);
     }
+    if (p.hang) g.restore();
   }
 }
 function player(p, m, tilt) {
@@ -370,9 +375,44 @@ function frame(s) {
 }
 /* Villages below the screen still show along its bottom edge, and a carried parcel shows where it would land. */
 function guide(W, s, L, R, B) {
-  const y = B - 96; for (let q = Math.floor(L / C.SEG); q <= Math.floor(R / C.SEG); q++) { const v = G.seg(W, q).village; if (!v || v.x + v.w < L || v.x - v.w > R || B > -40) continue; box(v.x - v.w, y + 14, v.w * 2, 18, 6, '#ff5f7e', 5); thing('box', v.x, y + 14, 0, .9); txt('▼ 村莊喺下面 ▼', v.x, y - 36, 24, '#ffe9f0'); }
-  deliveryMark(s.b, L, R, B);
-  if (s.aim && s.aim.throw && s.players.some(q => q.p === s.me && (q.m.carry === 'box' || q.m.carry === 'goat'))) { const a = s.aim, l = G.landing(W, a.x, a.y, a.vx, a.vy); if (l) { const Y = Math.min(-G.ground(W, l.x), y + 14), c = l.ok ? '#7ddc5a' : '#ffffff'; g.lineWidth = 5; ell(l.x, Y, 34, 11, null, 9); ell(l.x, Y, 34, 11, null, 5, c); txt(l.ok ? '掟得！' : '▼', l.x, Y - (l.ok ? 72 : 34), l.ok ? 30 : 24, c); } }
+  const y = B - 96;
+  const a = s.aim;
+  const landing = a?.throw && s.players.some(q => q.p === s.me && (q.m.carry === 'box' || q.m.carry === 'goat'))
+    ? G.landing(W, a.x, a.y, a.vx, a.vy) : null;
+  // Reserve horizontal space in priority order: aim, score, village text.
+  // The actual landing ring and village boundaries stay at world coordinates.
+  const occupied = [];
+  if (landing) occupied.push({ x: landing.x, half: 60 });
+  function place(preferred, half) {
+    const left = L + half + 5, right = R - half - 5;
+    const x = clamp(preferred, left, right);
+    const fits = at => at >= left && at <= right &&
+      occupied.every(r => Math.abs(at - r.x) >= half + r.half + 6);
+    let best = x;
+    if (!fits(x)) {
+      let distance = Infinity;
+      for (const r of occupied) for (const side of [-1, 1]) {
+        const at = r.x + side * (half + r.half + 8);
+        if (fits(at) && Math.abs(at - x) < distance) { best = at; distance = Math.abs(at - x); }
+      }
+    }
+    occupied.push({ x: best, half });
+    return best;
+  }
+  deliveryMark(s.b, B, place);
+  if (B <= -40) for (let q = Math.floor(L / C.SEG); q <= Math.floor(R / C.SEG); q++) {
+    const v = G.seg(W, q).village;
+    if (!v || v.x + v.w < L || v.x - v.w > R) continue;
+    box(v.x - v.w, y + 14, v.w * 2, 18, 6, '#ff5f7e', 5);
+    thing('box', v.x, y + 14, 0, .9);
+    txt('▼ 村莊喺下面 ▼', place(v.x, 105), y - 36, 24, '#ffe9f0');
+  }
+  if (landing) {
+    const Y = Math.min(-G.ground(W, landing.x), y + 14), c = landing.ok ? '#7ddc5a' : '#ffffff';
+    ell(landing.x, Y, 34, 11, null, 9);
+    ell(landing.x, Y, 34, 11, null, 5, c);
+    txt(landing.ok ? '掟得！' : '▼', landing.x, Y - (landing.ok ? 72 : 34), landing.ok ? 30 : 24, c);
+  }
 }
 let lowT = 0;
 function bar(x, y, w, v, col, label) { box(x, y, w, 28, 9, INK, 0); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + 5, y + 5, w - 10, 18); g.fillStyle = col; g.fillRect(x + 5, y + 5, (w - 10) * clamp(v, 0, 1), 18); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x + 5, y + 5, (w - 10) * clamp(v, 0, 1), 5); txt(label, x + 12, y + 15, 18, '#fff', 'left', INK, 5); }
