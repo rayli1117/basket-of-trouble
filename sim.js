@@ -203,7 +203,6 @@ function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
   else if (c.k === 'put') { item(W, m.carry, x, y - 10, 0, 0, id); m.carry = ''; }
 }
 function toss(W, o) { if (W.fall.length > 12) W.fall.shift(); const c = Math.cos(W.tilt), s = Math.sin(W.tilt); W.fall.push({ id: nid(W), k: o.k, x: W.b.x + o.x * c - o.y * s, y: W.b.y + o.x * s + o.y * c, vx: W.b.vx + o.vx * .3, vy: W.b.vy + o.vy * .6, by: o.by || '' }); }
-function hurt(W, n, why) { if (W.hit > 0) return; W.hp -= n; W.hit = .8; W.why = why; }
 function end(W, win) {
   const g = goals(W); W.go = Math.round((W.T - W.t0) * 10) / 10; W.stars = win ? 1 + (W.score >= g[1] ? 1 : 0) + (W.score >= g[2] ? 1 : 0) : 0; W.ph = win ? 'win' : 'over'; ev(W, win ? 'win' : 'over'); }
 
@@ -335,7 +334,26 @@ function stepWorld(W, pos, dt) {
   let gmax = -1e9, gx = 0; for (const dx of [-C.HB, -C.HB / 2, 0, C.HB / 2, C.HB]) { const g = ground(W, b.x + dx); if (g > gmax) { gmax = g; gx = dx; } }
   if (b.y > -gmax - 34) {
     const steep = ground(W, b.x + 170) - ground(W, b.x - 170), hard = Math.abs(steep) > 130 || b.vy > 120;
-    b.y = -gmax - 34; if (hard) { { const hill = Math.abs(steep) > 130; hurt(W, 13, hill ? '撞山' : '落得太快，跌親'); ev(W, 'crash', gx, 20, hill ? 1 : 0); } if (Math.abs(steep) > 130) b.vx = -Math.sign(steep) * 90; b.vy = -170; W.heat = Math.max(W.heat, neutral + 8); W.vt += Math.sign(gx || 1) * .9; for (const q of ids) knock(W, q, -Math.sign(steep || 1) * 260, -330, false); for (const o of W.items) { o.vy = -260; o.vx += (Math.random() - .5) * 260; } }
+    b.y = -gmax - 34;
+    if (hard) {
+      // Resolve the hull against the terrain every step. Adjacent hull samples
+      // can climb the same peak for many frames during a single bounce.
+      const hill = Math.abs(steep) > 130;
+      if (hill) b.vx = -Math.sign(steep) * 90;
+      b.vy = -170;
+      W.heat = Math.max(W.heat, neutral + 8);
+      // Use the existing damage window for the entire impact, including
+      // crew, cargo and feedback. This timer already survives host migration.
+      if (W.hit <= 0) {
+        W.hit = .8;
+        W.hp -= 13;
+        W.why = hill ? '撞山' : '落得太快，跌親';
+        ev(W, 'crash', gx, 20, hill ? 1 : 0);
+        W.vt += Math.sign(gx || 1) * .9;
+        for (const q of ids) knock(W, q, -Math.sign(steep || 1) * 260, -330, false);
+        for (const o of W.items) { o.vy = -260; o.vx += (Math.random() - .5) * 260; }
+      }
+    }
     else { b.vy = Math.min(b.vy, 0); if (t > (W.lv ? 8 : 14)) { b.vx *= 1 - Math.min(1, dt * 2.6); W.scr = (W.scr || 0) + dt; if (W.scr > .4) { W.hp -= 6 * dt; W.why = '拖地拖爛個籃'; W.ts = (W.ts || 0) - dt; if (W.ts <= 0) { W.ts = 1.2; ev(W, 'scrape', 0, 30); } } } }
   }
   else W.scr = Math.max(0, (W.scr || 0) - dt * .7);
