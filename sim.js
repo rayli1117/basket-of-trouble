@@ -92,8 +92,15 @@ function addPlayer(W, id, info) {
   const used = Object.values(W.P).map(p => p.slot); let slot = 0; while (used.includes(slot)) slot++; if (slot >= C.MAXP) return null;
   return W.P[id] = { slot, n: String(info.n || '玩家').slice(0, 10), sk: num(info.sk) & 3, bot: info.bot ? 1 : 0, carry: '', hang: 0, hx: 0, rs: 0, ack: 0, kn: 0, kx: 0, ky: 0, s: [0, 0, 0, 0, 0] };   // s: burns, hooks, deliveries, rescues, falls
 }
+function removePlayer(W, id) {
+  const m = W.P[id];
+  if (!m) return;
+  if (W.ph === 'play' && m.carry) item(W, m.carry, 0, -40);
+  W.hooks = W.hooks.filter(h => h.by !== id);
+  delete W.P[id];
+}
 function startRun(W, seed, lv) {
-  W.call = null;
+  W.call = null; W.scr = W.ts = 0;
   const keep = { P: W.P, run: W.run + 1, evn: W.evn, ev: W.ev, T: W.T }; Object.assign(W, newWorld(seed, lv), keep); W.ph = 'play'; W.t0 = W.T;
   for (const p of Object.values(W.P)) { p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; p.coverUntil = 0; }
   item(W, 'coal', 100, 0); item(W, 'coal', -70, 0); item(W, 'box', 170, 0); ev(W, 'go');
@@ -338,7 +345,7 @@ const overVillage = W => { const x = W.b.x + W.b.vx * .85, v = seg(W, Math.floor
 
 /* ---------- snapshot: must fit one 4 KB message ---------- */
 const R = Math.round, R1 = v => Math.round(v * 10) / 10, R3 = v => Math.round(v * 1000) / 1000, KI = ['', 'coal', 'box', 'kit', 'goat'];
-const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T'];
+const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T', 'tb', 'tr', 'hit', 'scr', 'ts'];
 function pack(W) {
   const P = {};
   for (const q in W.P) {
@@ -349,7 +356,13 @@ function pack(W) {
     if (hang || cover) P[q].push(hang ? p.fallId || 0 : 0);
     if (cover) P[q].push(p.coverUntil / C.SEG);
   }
-  return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k])), P, i: W.items.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]), a: W.fall.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]),
+  function cargo(o) {
+    const row = [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)];
+    if (W.P[o.by]) row.push(W.P[o.by].slot, R3(o.a || 0));
+    return row;
+  }
+  return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
+    i: W.items.map(cargo), a: W.fall.map(cargo),
     route: W.routeIndex ? [W.routeIndex, R3(W.shield), ...(W.job ? [R3(W.job.left), R3(W.job.a), R3(W.job.b)] : [])] : undefined,
     call: W.call && [W.call.k, R3(W.call.t), R1(W.call.h)],
     g: Object.keys(W.gone).map(Number), u: W.birds.map(o => [o.id, R(o.lx), R(o.ly), R(o.tx), R(o.ty), R1(o.p), o.dead]), k: W.hooks.map(h => [h.by, R(h.x), R(h.y), R3(h.ux), R3(h.uy), R(h.d), h.back, KI.indexOf(h.c)]), o: W.holes.map(h => [h.id, R(h.x), R3(h.p)]), q: W.rocks.map(o => [o.id, R(o.x), R(o.y), R(o.vy)]), e: W.ev, w: W.why };
@@ -362,7 +375,10 @@ function unpack(a) {   // everything from the network is coerced, never trusted
     const end = p[14];
     W.P[q].coverUntil = !W.P[q].bot && Number.isSafeInteger(end) && end > 0 && end <= LEVELS[W.lv].len + 1 && end * C.SEG > W.b.x ? end * C.SEG : 0;
   }
-  const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]), by: '', a: 9 }); W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
+  const slots = Object.keys(W.P);
+  const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]),
+    by: slots.find(id => W.P[id].slot === r[6]) || '', a: num(r[7], 9) });
+  W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
   const [index, shield, left, first, second] = arr(a.route);
   if (Number.isInteger(index) && index > 0 && index <= LEVELS[W.lv].len && routeJob(W, index - 1)) {
     W.routeIndex = index;
@@ -455,5 +471,5 @@ function think(W, id, p, mem, dt) {
   if (Math.abs(W.tilt) > .1) go(-Math.sign(W.tilt) * 150, 30); else go([30, -90, 110, -30][m.slot], 40);
   return { inp, out, use };
 }
-Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, startRun, context, act, stepWorld, goals, dist, total, crew, bob, picksNear, autoAim, overVillage, landing, nextV, pack, unpack, think, plan, WT });
+Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, removePlayer, startRun, context, act, stepWorld, goals, dist, total, crew, bob, picksNear, autoAim, overVillage, landing, nextV, pack, unpack, think, plan, WT });
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
