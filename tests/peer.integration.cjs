@@ -21,7 +21,7 @@ async function until(check) {
 }
 
 async function exercise() {
-  const code = 'v' + CrewInput.version + '-' + Net.newCode(), rooms = [];
+  const room = Net.newCode(), code = 'v' + CrewInput.version + '-' + room, rooms = [];
   async function enter(create) {
     const r = await Net.open(code, create);
     r.set({c: 1, h: +create});
@@ -30,6 +30,8 @@ async function exercise() {
   }
   try {
     const host = await enter(true);
+    await assert.rejects(Net.open('v2-' + room, false), /noroom/);
+    console.log('Same four letters, legacy v2 room rejected');
     const a = await enter(false), b = await enter(false);
     await until(() => rooms.every(r => r.peers().size === 2));
     const w = G.newWorld(7);

@@ -2,7 +2,9 @@
    Local players and bots still call G.act directly. */
 (function (root) {
 'use strict';
-const version = 2;
+// Shared room and packet version. A successor must understand route events
+// and restore job progress and shields from the last host snapshot.
+const version = 3;
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const range = (x, max) => Number.isFinite(x) && Math.abs(x) <= max;
 const playerId = id => typeof id === 'string' && id.length > 0 && id.length <= 128 &&

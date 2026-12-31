@@ -17,6 +17,14 @@ const packet = (w, c, q=[], x=-60) => ({
 const apply = (w, d) => wire.receive(w,'guest',d);
 const copy = w => G.unpack(JSON.parse(JSON.stringify(G.pack(w))));
 
+test('v2 clients cannot take part in a route-aware room', () => {
+  const w = game(), d = packet(w,1,[cmd(w,1,'emo',1)]);
+  assert.equal(apply(w,{...d,v:2}),false);
+  assert.equal(w.P.guest.ack,0);
+  assert.ok(apply(w,d));
+  assert.equal(w.P.guest.ack,1);
+});
+
 test('a delayed pull cannot rescue the same teammate on their next fall', () => {
   const w = game();
   w.T = 1;
