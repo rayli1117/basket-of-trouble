@@ -107,10 +107,21 @@ const goals = W => { const n = crew(W); return [0, Math.round(3 + n * 1.5), Math
 const dist = W => Math.max(0, Math.floor(W.b.x / 20)), total = W => LEVELS[W.lv].len * C.SEG / 20;
 const perchHole = (W, x, y) => W.holes.find(h => Math.abs(y + 128) < 14 && Math.sign(h.x) === Math.sign(x) && Math.abs(x) > 60);
 
+// One shared ordering for the interaction prompt, host and bot assignments.
+function hangingCrew(W) {
+  return Object.keys(W.P).filter(q => W.P[q].hang).sort((a, b) => {
+    const x = W.P[a], y = W.P[b];
+    // Countdown timers are rounded on the wire. Order by the host's fall event instead.
+    return x.bot - y.bot || x.fallId - y.fallId || x.hang - y.hang || x.slot - y.slot;
+  });
+}
 /* What F would do right here. The page shows it as the prompt; the host acts on it. */
 function context(W, id, x, y) {
   const m = W.P[id]; if (!m || m.hang || W.ph !== 'play') return null;
-  if (Math.abs(x) > 130 && y > -60) for (const q in W.P) if (q !== id && W.P[q].hang && Math.sign(W.P[q].hx) === Math.sign(x)) return { k: 'pull', q, t: '拉' + W.P[q].n + '上嚟' };
+  if (Math.abs(x) > 130 && y > -60) {
+    const q = hangingCrew(W).find(q => Math.sign(W.P[q].hx) === Math.sign(x));
+    if (q) return { k: 'pull', q, t: '拉' + W.P[q].n + '上嚟' };
+  }
   if (perchHole(W, x, y)) return { k: 'patch', hold: 1, t: '㩒住補窿' };
   if (Math.abs(x) < 44 && y > -40) {
     if (m.carry === 'coal' && W.fuel < 84) return { k: 'load', t: '入煤' };
@@ -125,7 +136,7 @@ function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
   const m = W.P[id]; if (!m) return; const k = a[1], x = clamp(num(a[2]), -900, 900), y = clamp(num(a[3]), -900, 900);
   if (k === 'emo') { const e = clamp(num(a[4]) | 0, 0, 3); ev(W, 'emo', m.slot, 0, e); if (!m.bot && e < 3 && W.ph === 'play') { W.call = { k: e, t: W.T, h: -W.b.y + [320, -320, 0][e] }; for (const q in W.P) if (W.P[q].bot) { ev(W, 'emo', W.P[q].slot, 0, 4); break; } } return; }   // computer teammates obey calls
   if (W.ph !== 'play') return;
-  if (k === 'fall') { if (!m.hang) { m.hang = crew(W) > 1 ? 9 : 3; m.hx = x < 0 ? -C.HB : C.HB; m.s[4]++; if (m.carry) { toss(W, { k: m.carry, x, y, vx: 0, vy: 0 }); m.carry = ''; } ev(W, 'fall', x, y, m.slot); } return; }
+  if (k === 'fall') { if (!m.hang) { m.hang = crew(W) > 1 ? 9 : 3; m.hx = x < 0 ? -C.HB : C.HB; m.s[4]++; if (m.carry) { toss(W, { k: m.carry, x, y, vx: 0, vy: 0 }); m.carry = ''; } ev(W, 'fall', x, y, m.slot); m.fallId = W.evn; } return; }
   if (m.hang) return;
   if (k === 'fire') {   // throw what you carry, or shoot the hook
     const l = Math.hypot(num(a[4]), num(a[5])) || 1, ux = num(a[4]) / l, uy = num(a[5]) / l;
@@ -134,6 +145,8 @@ function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
     return;
   }
   if (k !== 'use') return; const c = context(W, id, x, y); if (!c) return;
+  // Another player may have completed the interaction before this input arrived.
+  if (a[4] !== undefined && (a[4] !== c.k || a[5] !== (c.q ?? c.i))) return;
   if (c.k === 'pull') { const p = W.P[c.q]; p.hang = 0; p.rs++; m.s[3]++; ev(W, 'pull', x, y); }
   else if (c.k === 'load') { m.carry = ''; W.fuel = Math.min(100, W.fuel + C.COAL); ev(W, 'load', 0, -40); }
   else if (c.k === 'pick') { const i = W.items.findIndex(o => o.id === c.i); if (i >= 0) { m.carry = W.items[i].k; W.items.splice(i, 1); ev(W, m.carry === 'goat' ? 'baa' : 'pick', x, y); } }
@@ -251,7 +264,12 @@ const overVillage = W => { const x = W.b.x + W.b.vx * .85, v = seg(W, Math.floor
 const R = Math.round, R1 = v => Math.round(v * 10) / 10, R3 = v => Math.round(v * 1000) / 1000, KI = ['', 'coal', 'box', 'kit', 'goat'];
 const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T'];
 function pack(W) {
-  const P = {}; for (const q in W.P) { const p = W.P[q]; P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), R1(p.hang), p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)]; }
+  const P = {};
+  for (const q in W.P) {
+    const p = W.P[q], hang = p.hang ? Math.max(.1, R1(p.hang)) : 0;
+    P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), hang, p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)];
+    if (hang) P[q].push(p.fallId || 0);
+  }
   return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k])), P, i: W.items.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]), a: W.fall.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]),
     g: Object.keys(W.gone).map(Number), u: W.birds.map(o => [o.id, R(o.lx), R(o.ly), R(o.tx), R(o.ty), R1(o.p), o.dead]), k: W.hooks.map(h => [h.by, R(h.x), R(h.y), R3(h.ux), R3(h.uy), R(h.d), h.back, KI.indexOf(h.c)]), o: W.holes.map(h => [h.id, R(h.x), R3(h.p)]), q: W.rocks.map(o => [o.id, R(o.x), R(o.y), R(o.vy)]), e: W.ev, w: W.why };
 }
@@ -259,7 +277,7 @@ const arr = v => Array.isArray(v) ? v : [], rows = (v, n = 24) => arr(v).slice(0
 function unpack(a) {   // everything from the network is coerced, never trusted
   if (!a || typeof a !== 'object') return null; const W = newWorld(num(a.d), clamp(num(a.l) | 0, 0, LEVELS.length - 1)), b = arr(a.b);
   W.run = num(a.r); W.ph = ['lobby', 'play', 'over', 'win'].includes(a.h) ? a.h : 'lobby'; W.b = { x: num(b[0]), y: num(b[1]), vx: num(b[2]), vy: num(b[3]) }; F.forEach((k, i) => W[k] = num(arr(a.f)[i], W[k]));
-  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) }; }
+  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) }; }
   const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]), by: '', a: 9 }); W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
   for (const k of arr(a.g).slice(0, 80)) W.gone[num(k)] = 1; W.birds = rows(a.u).map(r => ({ id: r[0], lx: num(r[1]), ly: num(r[2]), tx: num(r[3]), ty: num(r[4]), p: num(r[5]), dead: num(r[6]), vy: 0 }));
   W.hooks = arr(a.k).slice(0, 4).filter(Array.isArray).map(r => ({ by: String(r[0]), x: num(r[1]), y: num(r[2]), ux: num(r[3]), uy: num(r[4]), d: num(r[5]), back: num(r[6]), c: KI[num(r[7])] || '' }));
@@ -275,6 +293,23 @@ function plan(W) {   // best altitude for the next stretch: fast wind, no rock, 
 }
 function heed(W) { let g = 0; for (let d = 0; d <= 1000; d += 100) g = Math.max(g, ground(W, W.b.x + d) + 170); const c = W.call, on = c && c.k < 2 && W.T >= c.t && W.T - c.t < 9; return Math.max(g, on ? Math.min(c.h, 1420) : Math.min(-W.b.y, 1420)); }
 const nextV = W => { const s = Math.floor(W.b.x / C.SEG); for (let i = s; i <= s + 1; i++) { const v = seg(W, i).village; if (v && v.x + v.w > W.b.x) return v.x - W.b.x; } return 1e9; };
+// Send one available bot per occupied rail. Seat order breaks distance ties.
+function rescueSide(W, id, bots) {
+  const hanging = hangingCrew(W);
+  if (!hanging.length) return 0;
+  const available = bots.filter(q => {
+    const p = W.pos?.[q];
+    return p && !p.hang && !W.P[q].hang && !(p.stun > 0);
+  });
+  for (const side of new Set(hanging.map(q => Math.sign(W.P[q].hx)))) {
+    if (!available.length) break;
+    const distance = q => Math.abs(W.pos[q].x - side * 160);
+    const nearest = available.reduce((a, b) => distance(b) < distance(a) ? b : a);
+    if (nearest === id) return side;
+    available.splice(available.indexOf(nearest), 1);
+  }
+  return 0;
+}
 function think(W, id, p, mem, dt) {
   const m = W.P[id], inp = { l: 0, r: 0, d: 0, j: 0, jh: 1 }, out = []; let use = false; mem.cd = (mem.cd || 0) - dt; mem.re = (mem.re || 0) - dt;
   if (!m || m.hang || W.ph !== 'play' || p.stun > 0) return { inp, out, use };
@@ -282,10 +317,15 @@ function think(W, id, p, mem, dt) {
   if (mem.re <= 0) { mem.re = .35; mem.h = Object.keys(W.P).some(q => q !== id && !W.P[q].bot) ? heed(W) : plan(W); }
   const ids = Object.keys(W.P).sort((a, b) => W.P[a].slot - W.P[b].slot), bots = ids.filter(q => W.P[q].bot || q === id), rank = bots.indexOf(id), pilot = rank === 0, n = ids.length, others = q => (W.pos || {})[q];
   const taken = x => ids.some(q => q !== id && others(q) && others(q).use && Math.abs(others(q).x - x) < 50);
-  const c = context(W, id, p.x, p.y), hung = ids.find(q => q !== id && W.P[q].hang), err = mem.h + W.b.y, slack = (err + W.b.vy * 1.9) / 60;   // slack>0: need to climb
+  const c = context(W, id, p.x, p.y), side = rescueSide(W, id, bots), err = mem.h + W.b.y, slack = (err + W.b.vy * 1.9) / 60;   // slack>0: need to climb
   /* With a person aboard, choosing the altitude is their job: bots only follow calls and keep off the rocks. */
   const human = ids.some(q => q !== id && !W.P[q].bot), call = human && W.call && W.T - W.call.t < 9 && W.T >= W.call.t ? W.call : null;
-  if (hung && rank === 0 || c && c.k === 'pull') { if (go(Math.sign(W.P[hung].hx) * 190)) act('use'); return { inp, out, use }; }
+  if (side) {
+    if (p.on === 'p') inp.d = 1;
+    if (c?.k === 'pull' && Math.sign(p.x) === side) act('use', 'pull', c.q);
+    else go(side * 160);
+    return { inp, out, use };
+  }
   if (m.carry === 'coal' && W.fuel < 84) { if (go(0, 20)) act('use'); return { inp, out, use }; }
   if (pilot && W.fuel > 0 && !taken(0) && -W.b.y - Math.max(ground(W, W.b.x), ground(W, W.b.x + 350)) < 110 && W.b.vy > -60) { if (go(0, 24)) use = true; return { inp, out, use }; }   // about to touch down: nothing else matters
   if (m.carry === 'box' || m.carry === 'goat') { const v = overVillage(W); const sd = mem.sd || (mem.sd = Math.random() < .5 ? -1 : 1); if (nextV(W) < 1100 || v) { const l = landing(W, sd * 170, -44, sd * 524, -367); p.f = sd; if (l && l.ok) { if (go(sd * 170, 30)) act('fire', sd, -.7); return { inp, out, use }; } } if (nextV(W) < 1100) { go(sd * 170, 30); if (!pilot || n > 1) return { inp, out, use }; } else if (W.items.length < 12) { if (go((rank % 2 ? -1 : 1) * 90, 30)) act('use'); return { inp, out, use }; } }
