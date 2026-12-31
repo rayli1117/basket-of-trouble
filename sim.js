@@ -103,7 +103,7 @@ function stepBody(p, inp, env, dt) {   // env: {tilt, carry}
 /* ---------- world ---------- */
 const WT = { coal: 9, box: 7, kit: 5, goat: 24 };
 function newWorld(seed, lv = 0) {
-  const W = { routeIndex: 0, job: null, shield: 0, run: 0, ph: 'lobby', sd: seed >>> 0, lv, T: 0, t0: 0, b: { x: 0, y: -110, vx: 0, vy: 0 }, tilt: 0, vt: 0, heat: 50, fuel: 70, hp: 100, storm: -2000, score: 0, lost: 0, go: 0,
+  const W = { generation: 0, routeIndex: 0, job: null, shield: 0, run: 0, ph: 'lobby', sd: seed >>> 0, lv, T: 0, t0: 0, b: { x: 0, y: -110, vx: 0, vy: 0 }, tilt: 0, vt: 0, heat: 50, fuel: 70, hp: 100, storm: -2000, score: 0, lost: 0, go: 0,
     items: [], fall: [], gone: {}, birds: [], hooks: [], holes: [], bolt: 0, rocks: [], P: {}, ev: [], evn: 0, nid: 1, blast: 0, vent: 0, tb: 10, tr: 8, tg: 0, stars: 0, hit: 0, why: '' };
   W.b.y = -34 - Math.max(ground(W, -C.HB), ground(W, 0), ground(W, C.HB)); return W;
 }
@@ -111,7 +111,7 @@ const ev = (W, k, x, y, a) => { W.ev.push([++W.evn, k, Math.round(x || 0), Math.
 const nid = W => W.nid = W.nid % 9999 + 1;
 function addPlayer(W, id, info) {
   const used = Object.values(W.P).map(p => p.slot); let slot = 0; while (used.includes(slot)) slot++; if (slot >= C.MAXP) return null;
-  return W.P[id] = { slot, n: String(info.n || '玩家').slice(0, 10), sk: num(info.sk) & 3, bot: info.bot ? 1 : 0, carry: '', hang: 0, hx: 0, rs: 0, ack: 0, kn: 0, kx: 0, ky: 0, s: [0, 0, 0, 0, 0] };   // s: burns, hooks, deliveries, rescues, falls
+  return W.P[id] = { slot, gen: ++W.generation, joined: W.T, n: String(info.n || '玩家').slice(0, 10), sk: num(info.sk) & 3, bot: info.bot ? 1 : 0, carry: '', hang: 0, hx: 0, rs: 0, ack: 0, kn: 0, kx: 0, ky: 0, s: [0, 0, 0, 0, 0] };   // s: burns, hooks, deliveries, rescues, falls
 }
 function removePlayer(W, id) {
   const m = W.P[id];
@@ -122,8 +122,8 @@ function removePlayer(W, id) {
 }
 function startRun(W, seed, lv) {
   W.call = null; W.scr = W.ts = 0;
-  const keep = { P: W.P, run: W.run + 1, evn: W.evn, ev: W.ev, T: W.T }; Object.assign(W, newWorld(seed, lv), keep); W.ph = 'play'; W.t0 = W.T;
-  for (const p of Object.values(W.P)) { p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; p.coverUntil = 0; }
+  const keep = { P: W.P, generation: W.generation, run: W.run + 1, evn: W.evn, ev: W.ev, T: W.T }; Object.assign(W, newWorld(seed, lv), keep); W.ph = 'play'; W.t0 = W.T;
+  for (const p of Object.values(W.P)) { p.motion = null; p.joined = W.T; p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; p.coverUntil = 0; }
   item(W, 'coal', 100, 0); item(W, 'coal', -70, 0); item(W, 'box', 170, 0); ev(W, 'go');
 }
 function item(W, k, x, y, vx = 0, vy = 0, by = '') { if (W.items.length >= 18) W.items.shift(); const o = { id: nid(W), k, x, y, vx, vy, by, a: 0 }; W.items.push(o); return o; }
@@ -456,7 +456,7 @@ const overVillage = W => { const x = W.b.x + W.b.vx * .85, v = seg(W, Math.floor
 const R = Math.round, R1 = v => Math.round(v * 10) / 10, R3 = v => Math.round(v * 1000) / 1000, KI = ['', 'coal', 'box', 'kit', 'goat'];
 const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T', 'tb', 'tr', 'hit', 'scr', 'ts'];
 function pack(W) {
-  const P = {};
+  const P = {}, seats = [];
   for (const q in W.P) {
     const p = W.P[q], hang = p.hang ? Math.max(.1, R1(p.hang)) : 0;
     P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), hang, p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)];
@@ -464,13 +464,17 @@ function pack(W) {
     const cover = !p.bot && p.coverUntil > W.b.x;
     if (hang || cover) P[q].push(hang ? p.fallId || 0 : 0);
     if (cover) P[q].push(p.coverUntil / C.SEG);
+    // Keep network migration metadata separate from the gameplay row.
+    const a = p.motion;
+    seats[p.slot] = [p.gen, p.tick || 0];
+    if (a) seats[p.slot].push(a.x, a.y, R3(a.t), a.rs, a.hang ? 1 : 0);
   }
   function cargo(o) {
     const row = [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)];
     if (W.P[o.by]) row.push(W.P[o.by].slot, R3(o.a || 0));
     return row;
   }
-  return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
+  return { rules: 4, generation: W.generation, seats, r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
     i: W.items.map(cargo), a: W.fall.map(cargo),
     route: W.routeIndex ? [W.routeIndex, R3(W.shield), ...(W.job ? [R3(W.job.left), R3(W.job.a), R3(W.job.b)] : [])] : undefined,
     call: W.call && [W.call.k, R3(W.call.t), R1(W.call.h)],
@@ -479,8 +483,13 @@ function pack(W) {
 const arr = v => Array.isArray(v) ? v : [], rows = (v, n = 24) => arr(v).slice(0, n).filter(Array.isArray).map(r => r.map(x => num(x)));
 function unpack(a) {   // everything from the network is coerced, never trusted
   if (!a || typeof a !== 'object') return null; const W = newWorld(num(a.d), clamp(num(a.l) | 0, 0, LEVELS.length - 1)), b = arr(a.b);
-  W.run = num(a.r); W.ph = ['lobby', 'play', 'over', 'win'].includes(a.h) ? a.h : 'lobby'; W.b = { x: num(b[0]), y: num(b[1]), vx: num(b[2]), vy: num(b[3]) }; F.forEach((k, i) => W[k] = num(arr(a.f)[i], W[k]));
-  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) };
+  W.generation = num(a.generation); W.run = num(a.r); W.ph = ['lobby', 'play', 'over', 'win'].includes(a.h) ? a.h : 'lobby'; W.b = { x: num(b[0]), y: num(b[1]), vx: num(b[2]), vy: num(b[3]) }; F.forEach((k, i) => W[k] = num(arr(a.f)[i], W[k]));
+  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) {
+    if (q in Object.prototype) continue;
+    const p = arr(a.P[q]), slot = clamp(num(p[0]) | 0, 0, 3);
+    const [gen, tick, ...pos] = arr(arr(a.seats)[slot]).slice(0, 7);
+    const motion = pos.length === 5 ? { x:num(pos[0]), y:num(pos[1]), t:num(pos[2]), rs:num(pos[3]), hang:!!pos[4], dx:60, dy:110, use:false } : null;
+    W.P[q] = { gen:num(gen), tick:num(tick), motion, slot, n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) };
     const end = p[14];
     W.P[q].coverUntil = !W.P[q].bot && Number.isSafeInteger(end) && end > 0 && end <= LEVELS[W.lv].len + 1 && end * C.SEG > W.b.x ? end * C.SEG : 0;
   }
