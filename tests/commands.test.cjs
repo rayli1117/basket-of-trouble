@@ -158,3 +158,18 @@ test('bot rescue is a valid target, while stale body samples cannot control a re
   assert.equal(wire.position(w,w.P.guest),null);
   assert.ok(apply(w,packet(w,3,[],-150)));
 });
+
+test('a newer packet counter cannot roll a host checkpoint back to stale rules, run, seat or time', () => {
+  const w = game();
+  w.T = 10;
+  const saved = G.pack(w);
+  const d = {...packet(w,12), h:1, w:saved};
+  assert.ok(wire.packet('guest',d));
+  for (const change of [{rules:3},{rules:undefined},{r:0},{generation:0},{d:999},
+    {seats:[]},{f:[]},{f:saved.f.map((x,i) => i === 16 ? 9 : x)}]) {
+    const next = {...saved,...change};
+    assert.equal(wire.packet('guest',{...d,c:13,r:next.r,w:next},saved),false);
+  }
+  G.startRun(w,995869737,4);
+  assert.ok(wire.packet('guest',{...d,c:14,r:w.run,w:G.pack(w)},saved));
+});

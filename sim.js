@@ -451,7 +451,7 @@ function pack(W) {
     if (W.P[o.by]) row.push(W.P[o.by].slot, R3(o.a || 0));
     return row;
   }
-  return { generation: W.generation, seats, r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
+  return { rules: 4, generation: W.generation, seats, r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
     i: W.items.map(cargo), a: W.fall.map(cargo),
     route: W.routeIndex ? [W.routeIndex, R3(W.shield), ...(W.job ? [R3(W.job.left), R3(W.job.a), R3(W.job.b)] : [])] : undefined,
     call: W.call && [W.call.k, R3(W.call.t), R1(W.call.h)],
