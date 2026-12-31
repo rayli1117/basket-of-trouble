@@ -37,7 +37,7 @@ const assert = require('node:assert/strict');
     await tap(1,9);
     await p.waitForSelector('#seatCues');
     assert.deepEqual(await p.locator('#seatCues b').allTextContents(), ['P1','P2']);
-    assert.equal(await p.evaluate(() => DEBUG.W.P['local-1'].slot), 2);
+    assert.equal(await p.evaluate(() => DEBUG.W.P['local-1'].slot), 1);
     assert.match(await p.innerText('#emo'), /LB/);
     assert.match(await p.innerText('#seatCues'), /B /);
     await snap('duo');

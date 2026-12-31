@@ -50,3 +50,31 @@ test('focus regain requires release, ignores drift and unsupported mappings', ()
   r.poll([pad(0,0,[2])], unexpected);
   assert.ok(r.read(0).edge.use);
 });
+
+test('manual swap is exclusive, clears holds and protects a player without keyboard fallback', () => {
+  const r = new PadSeats();
+  r.poll([pad(0,1,[2]), pad(1,-1,[0]), pad(2)],unexpected);
+  const [a,b,c] = r.devices.values();
+  r.bind(0,a);
+  r.bind(1,b);
+  assert.ok(r.reassign(0,b));
+  assert.equal(r.seats[1].device,a);
+  assert.equal(r.seats[0].device,b);
+  assert.deepEqual(r.read(1), {held:{},edge:{}});
+  r.disconnect(b.index);
+  assert.equal(r.reassign(0,a),false);
+  assert.ok(r.reassign(0,c));
+  assert.equal(r.seats[0].device,c);
+  assert.equal(r.seats[1].device,a);
+  assert.ok(!r.reassign(1,b));
+});
+
+test('leaving a session with missing primary clears old reservations', () => {
+  const r = new PadSeats();
+  r.poll([pad(0),pad(1)],unexpected);
+  r.bind(0,r.devices.get(0));
+  r.bind(1,r.devices.get(1));
+  r.disconnect(0);
+  r.reset();
+  assert.equal(r.vacant(r.devices.get(1)), -1);
+});

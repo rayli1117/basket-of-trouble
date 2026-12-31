@@ -57,3 +57,15 @@ test('scraping overrides the timed hook lesson and hangs show a usable call', ()
   state.touch = true;
   assert.match(read(260, true), /救命/);
 });
+
+test('controller prompts follow P1, then return to keyboard', () => {
+  const {state, read, m} = game();
+  state.pad = true;
+  assert.match(read(0), /㩒住 X/);
+  assert.match(read(60), /左搖桿/);
+  m.hang = 2;
+  assert.match(read(0), /RT/);
+  m.hang = 0;
+  state.pad = false;
+  assert.match(read(0), /㩒住 F/);
+});

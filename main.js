@@ -266,7 +266,7 @@ function draw(now) {
     }
   }
   SeatUI.update(cues, padMode);
-  R.frame({ W, b, me: body, players, local, cues, pad:padMode, ctx: live ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch && !padMode, menu: !inGame || W.ph === 'lobby' });
+  R.frame({ W, b, me: body, players, cues, pad:padMode, ctx: live ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch && !padMode, menu: !inGame || W.ph === 'lobby' });
 }
 /* A hidden tab stops painting, but the host must keep flying for everyone else. */
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { setInterval(() => { if (document.hidden) advance(performance.now()); }, 250); }

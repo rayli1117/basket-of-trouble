@@ -13,16 +13,12 @@ function glyphs(pad) {
     b.textContent = key + ' ' + ['升高','落低','入煤','救命'][i];
   });
 }
-function label(player, mine, local) {
-  if (!local) return 'P' + (player.slot + 1) + ' ' + (mine ? '你' : Array.from(player.n).slice(0, 6).join(''));
-  return player.bot ? '電腦 ' + player.n : mine ? 'P1 你' : player.n;
-}
 function prompt(cue) {
   const {pad, touch, ctx, aim, m, held, missing} = cue;
   if (missing) return 'Start 接返';
   if (m.hang || !aim) return (pad ? 'RT ' : touch ? '' : '4 ') + '救命';
   const action = ctx && (ctx.k === 'no' ? '' : pad ? 'X ' : touch ? '' : 'F ') + ctx.t;
-  const fire = (pad ? 'B ' : touch ? '' : 'J ') + (m.carry ? cue.ready ? '掟得！' : '掟' : aim.lock ? '鎖定' : '鉤');
+  const fire = (pad ? 'B ' : touch ? '' : 'J ') + (m.carry ? cue.ready ? '掟得！' : '掟' : aim.lock ? '鉤取' : '鉤');
   if (held && ctx?.hold) return action;
   return action ? action + ' · ' + fire : fire;
 }
@@ -76,5 +72,5 @@ function trajectories(g, cues) {
   }
   g.restore();
 }
-window.SeatUI = {label, update, trajectories};
+window.SeatUI = {update, trajectories};
 })();

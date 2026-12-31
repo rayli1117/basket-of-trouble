@@ -73,7 +73,8 @@ body.help #toast{top:6px;font-size:14px;pointer-events:none}
 #seatCues div{background:var(--ink);border:2px solid var(--seat);border-radius:12px;color:white;padding:5px 9px;display:flex;align-items:center;gap:7px;font-size:clamp(13px,1.5vw,18px);white-space:nowrap}
 #seatCues b{background:var(--seat);color:var(--ink);padding:1px 5px;border-radius:6px}
 #seatCues span{overflow:hidden;text-overflow:ellipsis}
-.touch #seatCues{bottom:46px;max-width:calc(100vw - 390px);display:grid;grid-template-columns:repeat(2,auto)}
+.touch #seatCues{bottom:46px;max-width:max(255px,calc(100vw - 390px));display:grid;grid-template-columns:repeat(2,auto)}
+@media(orientation:portrait){.touch #seatCues{bottom:285px;max-width:98vw}}
 @media(max-width:900px){#seatCues div{gap:4px;padding:3px 5px}#seatCues{gap:3px;bottom:54px}}
 @media(max-width:630px){#seatCues{display:grid;grid-template-columns:repeat(2,auto)}}
 </style></head><body>

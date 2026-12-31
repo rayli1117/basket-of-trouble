@@ -137,9 +137,9 @@ function controller({state, join, pause, notice, primary}) {
     if (b) { const seat = Number(b.dataset.seat); target = target === seat ? null : seat; refresh(); }
   });
   const lost = seat => {
+    if (seat === 0) primary(false);
     if (seat < 0 || !state().active) return;
     if (state().local && !state().menu && state().phase === 'play') pause();
-    if (seat === 0) primary(false);
     refresh();
     notice('P' + (seat + 1) + ' 手掣斷線，撳 Start 接返');
   };
