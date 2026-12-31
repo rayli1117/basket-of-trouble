@@ -92,7 +92,15 @@ function addPlayer(W, id, info) {
   const used = Object.values(W.P).map(p => p.slot); let slot = 0; while (used.includes(slot)) slot++; if (slot >= C.MAXP) return null;
   return W.P[id] = { slot, n: String(info.n || '玩家').slice(0, 10), sk: num(info.sk) & 3, bot: info.bot ? 1 : 0, carry: '', hang: 0, hx: 0, rs: 0, ack: 0, kn: 0, kx: 0, ky: 0, s: [0, 0, 0, 0, 0] };   // s: burns, hooks, deliveries, rescues, falls
 }
+function removePlayer(W, id) {
+  const m = W.P[id];
+  if (!m) return;
+  if (W.ph === 'play' && m.carry) item(W, m.carry, 0, -40);
+  W.hooks = W.hooks.filter(h => h.by !== id);
+  delete W.P[id];
+}
 function startRun(W, seed, lv) {
+  delete W.call; W.scr = W.ts = 0;
   const keep = { P: W.P, run: W.run + 1, evn: W.evn, ev: W.ev, T: W.T }; Object.assign(W, newWorld(seed, lv), keep); W.ph = 'play'; W.t0 = W.T;
   for (const p of Object.values(W.P)) { p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; }
   item(W, 'coal', 100, 0); item(W, 'coal', -70, 0); item(W, 'box', 170, 0); ev(W, 'go');
@@ -262,7 +270,7 @@ const overVillage = W => { const x = W.b.x + W.b.vx * .85, v = seg(W, Math.floor
 
 /* ---------- snapshot: must fit one 4 KB message ---------- */
 const R = Math.round, R1 = v => Math.round(v * 10) / 10, R3 = v => Math.round(v * 1000) / 1000, KI = ['', 'coal', 'box', 'kit', 'goat'];
-const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T'];
+const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T', 'tb', 'tr', 'hit', 'scr', 'ts'];
 function pack(W) {
   const P = {};
   for (const q in W.P) {
@@ -270,7 +278,14 @@ function pack(W) {
     P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), hang, p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)];
     if (hang) P[q].push(p.fallId || 0);
   }
-  return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k])), P, i: W.items.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]), a: W.fall.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]),
+  function cargo(o) {
+    const row = [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)];
+    if (W.P[o.by]) row.push(W.P[o.by].slot, R3(o.a || 0));
+    return row;
+  }
+  return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
+    i: W.items.map(cargo), a: W.fall.map(cargo),
+    call: W.call && [W.call.k, R3(W.call.t), R1(W.call.h)],
     g: Object.keys(W.gone).map(Number), u: W.birds.map(o => [o.id, R(o.lx), R(o.ly), R(o.tx), R(o.ty), R1(o.p), o.dead]), k: W.hooks.map(h => [h.by, R(h.x), R(h.y), R3(h.ux), R3(h.uy), R(h.d), h.back, KI.indexOf(h.c)]), o: W.holes.map(h => [h.id, R(h.x), R3(h.p)]), q: W.rocks.map(o => [o.id, R(o.x), R(o.y), R(o.vy)]), e: W.ev, w: W.why };
 }
 const arr = v => Array.isArray(v) ? v : [], rows = (v, n = 24) => arr(v).slice(0, n).filter(Array.isArray).map(r => r.map(x => num(x)));
@@ -278,7 +293,11 @@ function unpack(a) {   // everything from the network is coerced, never trusted
   if (!a || typeof a !== 'object') return null; const W = newWorld(num(a.d), clamp(num(a.l) | 0, 0, LEVELS.length - 1)), b = arr(a.b);
   W.run = num(a.r); W.ph = ['lobby', 'play', 'over', 'win'].includes(a.h) ? a.h : 'lobby'; W.b = { x: num(b[0]), y: num(b[1]), vx: num(b[2]), vy: num(b[3]) }; F.forEach((k, i) => W[k] = num(arr(a.f)[i], W[k]));
   for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) }; }
-  const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]), by: '', a: 9 }); W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
+  const slots = Object.keys(W.P);
+  const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]),
+    by: slots.find(id => W.P[id].slot === r[6]) || '', a: num(r[7], 9) });
+  W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
+  if (Array.isArray(a.call)) W.call = { k: num(a.call[0]), t: num(a.call[1]), h: num(a.call[2]) };
   for (const k of arr(a.g).slice(0, 80)) W.gone[num(k)] = 1; W.birds = rows(a.u).map(r => ({ id: r[0], lx: num(r[1]), ly: num(r[2]), tx: num(r[3]), ty: num(r[4]), p: num(r[5]), dead: num(r[6]), vy: 0 }));
   W.hooks = arr(a.k).slice(0, 4).filter(Array.isArray).map(r => ({ by: String(r[0]), x: num(r[1]), y: num(r[2]), ux: num(r[3]), uy: num(r[4]), d: num(r[5]), back: num(r[6]), c: KI[num(r[7])] || '' }));
   W.holes = rows(a.o).map(r => ({ id: r[0], x: num(r[1]), p: num(r[2], 1) })); W.rocks = rows(a.q).map(r => ({ id: r[0], x: num(r[1]), y: num(r[2]), vy: num(r[3]) }));
@@ -339,5 +358,5 @@ function think(W, id, p, mem, dt) {
   if (Math.abs(W.tilt) > .1) go(-Math.sign(W.tilt) * 150, 30); else go([30, -90, 110, -30][m.slot], 40);
   return { inp, out, use };
 }
-Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, startRun, context, act, stepWorld, goals, dist, total, crew, bob, picksNear, autoAim, overVillage, landing, nextV, pack, unpack, think, plan, WT });
+Object.assign(G, { C, PERCH, ST, LEVELS, clamp, num, rnd, seg, ground, windAt, inCloud, newBody, stepBody, newWorld, addPlayer, removePlayer, startRun, context, act, stepWorld, goals, dist, total, crew, bob, picksNear, autoAim, overVillage, landing, nextV, pack, unpack, think, plan, WT });
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
