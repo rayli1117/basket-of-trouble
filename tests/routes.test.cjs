@@ -139,3 +139,35 @@ test('legacy and malformed snapshots keep normal flight rules', () => {
     assert.equal(next.shield,0);
   }
 });
+
+test('host handoff keeps a live relay, crew call, thrown cargo and hazard clocks together', () => {
+  const hint = require('../hints.js');
+  const {w,pos} = flight(3,3);
+  Object.assign(pos.p0,{x:0,use:true});
+  advance(w,pos,.75);
+  pos.p0.use = false;
+  G.act(w,'p1',[1,'emo',0,0,2]);
+  const box = w.items.find(o => o.k === 'box');
+  G.act(w,'p1',[2,'use',box.x,box.y]);
+  G.act(w,'p1',[3,'fire',box.x,box.y,1,-1]);
+  advance(w,pos,.05);
+  const next = restore(w);
+  G.removePlayer(next,'p0');
+  delete pos.p0;
+  assert.equal(next.P.p1.coverUntil,w.P.p1.coverUntil);
+  assert.ok(next.P.p1.coverUntil > next.b.x);
+  assert.equal(next.call.k,2);
+  assert.equal(next.items.find(o => o.by === 'p1').a,.05);
+  for (const key of ['tb','tr','hit','scr','ts']) assert.ok(Math.abs(next[key] - (w[key] || 0)) < .001);
+  assert.equal(next.job.a,1);
+  Object.assign(pos.p2,{x:-150,use:true});
+  advance(next,pos,.5);
+  assert.equal(next.ev.filter(e => e[1] === 'relay').length,1);
+  let cloud;
+  for (let i=2; i<13 && !cloud; i++) cloud = G.seg(next,i).cloud;
+  Object.assign(next.b,{x:cloud.x, y:-(cloud.b * G.C.BAND + 60)});
+  const state = {me:pos.p1, players:[{p:pos.p1,m:next.P.p1}]};
+  assert.doesNotMatch(hint(next,state), /雷雲/);
+  next.shield = 0;
+  assert.match(hint(next,state), /雷雲/);
+});
