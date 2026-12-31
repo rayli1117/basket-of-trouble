@@ -48,6 +48,26 @@ const assert = require('node:assert/strict');
     assert.equal(await page.inputValue('#name'), '飛行員44');
     await page.reload({waitUntil:'domcontentloaded'});
     assert.equal(await page.inputValue('#name'), '飛行員44');
+    const directions = await page.evaluate(() => {
+      const w = G.newWorld(7, 0);
+      const me = {on:'p',x:-140,y:-128}, m = {carry:''};
+      const s = {me,players:[{id:'me',p:me,m}]};
+      w.P.me = m;
+      w.fuel = 0;
+      w.heat = 85;
+      w.b.y = -2000;
+      return ['keyboard','pad','touch'].map(mode => {
+        s.pad = mode === 'pad';
+        s.touch = mode === 'touch';
+        w.items = [{k:'coal',x:-70,y:0}];
+        const coal = flightHint(w,s,false);
+        w.items = [];
+        return [coal,flightHint(w,s,false)];
+      });
+    });
+    for (const [i,key] of ['S','Y','Drop'].entries()) {
+      assert.deepEqual(directions[i],[key + ': Return to deck for coal',key + ': Return to deck. Vent on the left']);
+    }
     // Repaint a live frame copy with route events. The simulation stays untouched.
     await page.click('#lvA4');
     await page.click('#solo');
