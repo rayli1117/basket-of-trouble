@@ -93,7 +93,17 @@ class PadSeats {
 // each selection because the game rebuilds its level chooser dynamically.
 function navigate(panel, edge, fallback) {
   if (!(edge.jump || edge.up || edge.down || edge.l || edge.r)) return;
-  const buttons = [...panel.querySelectorAll('button:not(:disabled)')].filter(b => b.getClientRects().length);
+  // Chromium can report rectangles for controls inside a closed disclosure.
+  const controls = 'button:not(:disabled), .mixer summary, .mixer input[type=range]';
+  const buttons = [...panel.querySelectorAll(controls)].filter(b =>
+    (b.tagName === 'SUMMARY' || !b.closest('details:not([open])')) && b.getClientRects().length);
+  const current = document.activeElement;
+  if (buttons.includes(current) && current.type === 'range' && (edge.l || edge.r)) {
+    current.value = Number(current.value) + (edge.r ? 5 : -5);
+    current.dispatchEvent(new Event('input', {bubbles:true}));
+    current.dispatchEvent(new Event('change', {bubbles:true}));
+    return;
+  }
   if (!buttons.length) return;
   let i = buttons.indexOf(document.activeElement);
   if (i < 0) i = Math.max(0, buttons.findIndex(b => b.id === fallback));
@@ -125,12 +135,12 @@ function controller({state, join, pause, notice, primary}) {
       button.hidden = seat >= count;
       if (button.hidden) continue;
       const d = pads.seats[seat]?.device;
-      button.textContent = 'P' + (seat + 1) + ' · ' + (d ? '手掣 ' + (d.index + 1) : seat ? '斷線' : '鍵盤');
+      button.textContent = 'P' + (seat + 1) + ' · ' + (d ? Lang.t('手掣 ') + (d.index + 1) : Lang.t(seat ? '斷線' : '鍵盤'));
       button.setAttribute('aria-pressed', String(target === seat));
       if (!d && seat) missing.push('P' + (seat + 1));
     }
-    message.textContent = target !== null ? '用想配俾 P' + (target + 1) + ' 嘅手掣撳 Start，B 取消'
-      : missing.length ? missing.join('、') + ' 等緊手掣，撳 Start 接返' : '揀座位換手掣，已配對嘅會互換';
+    message.textContent = target !== null ? Lang.en ? `Press Start on the pad for P${target + 1}. B cancels.` : '用想配俾 P' + (target + 1) + ' 嘅手掣撳 Start，B 取消'
+      : missing.length ? missing.join(Lang.en ? ', ' : '、') + Lang.t(' 等緊手掣，撳 Start 接返') : Lang.t('揀座位換手掣，已配對嘅會互換');
   }
   tools.addEventListener('click', e => {
     const b = e.target.closest('[data-seat]');
@@ -169,7 +179,7 @@ function controller({state, join, pause, notice, primary}) {
         d.edge = {};
         if (!fire && !start) continue;
         if (start && !pads.reassign(target, d)) {
-          message.textContent = '呢位隊友需要手掣，請用另一支。B 取消';
+          message.textContent = Lang.t('呢位隊友需要手掣，請用另一支。B 取消');
           return;
         }
         if (start) primary(!!pads.seats[0]?.device);

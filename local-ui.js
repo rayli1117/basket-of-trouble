@@ -3,26 +3,26 @@
 'use strict';
 const strip = document.getElementById('seatCues');
 const cards = [];
-let lastMode;
+let lastMode, lastEnglish;
 function glyphs(pad) {
-  if (pad === lastMode) return;
-  lastMode = pad;
+  if (pad === lastMode && Lang.en === lastEnglish) return;
+  lastMode = pad; lastEnglish = Lang.en;
   document.body.classList.toggle('padMode', pad);
   document.querySelectorAll('#emo button').forEach((b,i) => {
     const key = pad ? ['LB','RB','LT','RT'][i] : i + 1;
-    b.textContent = key + ' ' + ['升高','落低','入煤','救命'][i];
+    b.textContent = key + ' ' + (Lang.en && i === 2 ? 'Fuel' : Lang.t(['升高','落低','入煤','救命'][i]));
   });
 }
-function prompt(cue) {
+function prompt(cue, world) {
   const {pad, touch, ctx, aim, m, held, missing} = cue;
-  if (missing) return 'Start 接返';
-  if (m.hang || !aim) return (pad ? 'RT ' : touch ? '' : '4 ') + '救命';
-  const action = ctx && (ctx.k === 'no' ? '' : pad ? 'X ' : touch ? '' : 'F ') + ctx.t;
-  const fire = (pad ? 'B ' : touch ? '' : 'J ') + (m.carry ? cue.ready ? '掟得！' : '掟' : aim.lock ? '鉤取' : '鉤');
+  if (missing) return Lang.t('Start 接返');
+  if (m.hang || !aim) return (pad ? 'RT ' : touch ? '' : '4 ') + Lang.t('救命');
+  const action = ctx && (ctx.k === 'no' ? '' : pad ? 'X ' : touch ? '' : 'F ') + Lang.action(world, ctx);
+  const fire = (pad ? 'B ' : touch ? '' : 'J ') + Lang.t(m.carry ? cue.ready ? '掟得！' : '掟' : aim.lock ? '鉤取' : '鉤');
   if (held && ctx?.hold) return action;
   return action ? action + ' · ' + fire : fire;
 }
-function update(cues, pad) {
+function update(cues, pad, world) {
   glyphs(pad);
   if (!cues) { if (!strip.hidden) strip.hidden = true; return; }
   if (strip.hidden) strip.hidden = false;
@@ -36,7 +36,7 @@ function update(cues, pad) {
       cards[i] = card;
       strip.append(card);
     }
-    const card = cards[i], text = prompt(cue);
+    const card = cards[i], text = prompt(cue, world);
     if (card.hidden) card.hidden = false;
     if (card.lastChild.textContent !== text) card.lastChild.textContent = text;
     if (card.style.getPropertyValue('--seat') !== cue.color) card.style.setProperty('--seat', cue.color);

@@ -58,6 +58,8 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         assert page.evaluate("typeof require === 'undefined' && typeof process === 'undefined'")
         assert page.evaluate("window.open('https://example.invalid/') === null")
         page.fill("#name", "測試員")
+        page.click("#titleLanguage")
+        assert page.title() == "Basket of Trouble"
         page.click("#skin2")
         page.click("#lvA1")
         page.click("#solo")
@@ -80,6 +82,8 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         assert page.evaluate("document.querySelector('#solo') !== null")
         assert page.url == "basket://game/index.html"
     with launch(*args) as page:
+        assert page.title() == "Basket of Trouble"
+        assert page.inner_text("#solo") == "Play solo"
         assert page.input_value("#name") == "測試員"
         assert page.evaluate("JSON.parse(localStorage.getItem('basket.stars'))[1] === 2")
         for selector in ("#skin2", "#lvA1"):

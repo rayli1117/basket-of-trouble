@@ -182,6 +182,16 @@ const assert = require('node:assert/strict');
     await tap(0,0);
     await p.waitForSelector('#title');
     assert.ok(await p.isHidden('#seatCues'));
+    // The collapsed mixer must not trap focus on the bot count.
+    await focus('#title summary');
+    await tap(0,0);
+    await focus('#title [name=effects]');
+    await tap(0,14);
+    assert.equal(await p.inputValue('#title [name=effects]'), '95');
+    await tap(0,15);
+    await focus('#title summary');
+    await tap(0,0);
+    assert.equal(await p.isVisible('#sndTitle'), false);
     await focus('#make');
     await tap(0,0);
     await p.waitForSelector('#room');
