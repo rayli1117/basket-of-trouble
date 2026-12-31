@@ -150,6 +150,9 @@ function ui() {
   // A remote finish or restart must also release the guest's controls.
   if (!inGame || W.run !== helpRun || !['play', 'lobby'].includes(W.ph)) menuOpen = false;
   document.body.classList.toggle('help', menuOpen);
+  // Keep disconnect notices readable without covering the controls.
+  if (menuOpen && $('toast').parentNode !== $('menu')) $('liveNotice').after($('toast'));
+  if (!menuOpen && $('toast').parentNode === $('menu')) $('lost').before($('toast'));
   $('liveNotice').hidden = !net;
   lastKey = uiKey(); const ph = W.ph; if (inGame && !host) level = W.lv;
   $('title').hidden = inGame; $('room').hidden = !(inGame && ph === 'lobby'); $('end').hidden = !(inGame && ['over', 'win'].includes(ph)); $('menu').hidden = !menuOpen;
