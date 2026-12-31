@@ -48,7 +48,17 @@ for (const b of document.querySelectorAll('#pad [data-k]')) {
   const up = () => { b.classList.remove('on'); keys[k] = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', e => e.preventDefault());
 }
 for (const b of document.querySelectorAll('#emo button')) b.addEventListener('click', () => { doAct('emo', +b.dataset.e); b.blur(); });
-function doAct(k, a, b) { const v = [++seq, k, Math.round(body.x), Math.round(body.y)]; if (a !== undefined) v.push(a); if (b !== undefined) v.push(b); if (host) G.act(W, myId, v); else { acts.push(v); if (acts.length > 12) acts.shift(); } }
+function doAct(k, a, b) {
+  if (!mine()) return;
+  if (host) return G.act(W, myId, [++seq, k, Math.round(body.x), Math.round(body.y), a, b]);
+  if (k === 'use' && a === undefined) {
+    const c = ctx();
+    if (!c || c.hold || c.k === 'no') return;
+    a = c.k; b = c.q ?? c.i;
+  }
+  acts.push(CrewInput.command(W, myId, ++seq, k, a, b, snapT));
+  if (acts.length > 12) acts.shift();
+}
 
 /* Local seats share the basket and camera. Only P1 participates in online rooms. */
 const locals = new Map();
@@ -99,7 +109,7 @@ async function open(c, create) {
   const attempt = session;
   busy(create ? '開緊房…' : '搵緊間房…');
   try {
-    const n = await Net.open(c, create);
+    const n = await Net.open('v' + CrewInput.version + '-' + c, create);
     if (attempt !== session) { n.close(); return; }
     net = n; code = c; myId = n.id; joinedAt = performance.now(); hostSeen = joinedAt;
     async function wait(t, ready) {
@@ -118,7 +128,7 @@ function addBot() { const n = ['阿笠', '饅頭', '豆豉'].find(n => !Object.v
 const isP = d => d && typeof d === 'object', r0 = Math.round;
 const packB = q => [r0(q.x), r0(q.y), r0(q.vx), r0(q.vy), q.f, q.on ? 1 : 0, q.use ? 1 : 0, q.hang ? 1 : 0, q.stun > 0 ? 1 : 0, q.inv > 0 ? 1 : 0];
 function publish() {
-  if (!net) return; const d = { c: ++tick, h: host && inGame ? 1 : 0, n: me.n, k: me.sk, p: packB(body), q: acts };
+  if (!net) return; const d = { v: CrewInput.version, r: W.run, g: mine()?.gen || 0, s: mine()?.rs || 0, c: ++tick, h: host && inGame ? 1 : 0, n: me.n, k: me.sk, p: packB(body), q: acts };
   if (d.h) { d.w = G.pack(W); d.B = {}; for (const [id, o] of bots) d.B[id] = packB(o.p); if (JSON.stringify(d).length > 3400) d.w.e = d.w.e.slice(-4); } net.set(d);
 }
 function other(id, a) {   // a remote body, eased towards what they last sent
@@ -128,14 +138,24 @@ function other(id, a) {   // a remote body, eased towards what they last sent
 }
 function listen() {   // read what everybody last published
   if (!net) return; const now = performance.now(), peers = net.peers(); let bh = null;
-  for (const [id, d] of peers) { if (!isP(d)) continue; const s = seen.get(id) || { c: -1, at: now }; if (d.c !== s.c) { s.c = d.c; s.at = now; } s.d = d; seen.set(id, s); if (now - s.at > 5000) continue; other(id, d.p); if (d.h && isP(d.w) && now - s.at < 1500 && (!bh || clockOf(d) > clockOf(bh.d))) bh = { id, d }; }
+  for (const [id, incoming] of peers) {
+    if (id === myId || !CrewInput.packet(id, incoming)) continue;
+    let s = seen.get(id);
+    if (!s || incoming.c > s.c) {
+      s = {c: incoming.c, at: now, d: incoming};
+      seen.set(id, s);
+      if (!host || incoming.h) other(id, incoming.p);
+    }
+    const d = s.d;
+    if (d.h && isP(d.w) && now - s.at < 1500 && (!bh || clockOf(d) > clockOf(bh.d))) bh = { id, d };
+  }
   for (const [id, s] of [...seen]) if (!peers.has(id) && now - s.at > 2500 || now - s.at > 9000) { seen.delete(id); others.delete(id); }
   if (host && inGame) {
     // With PeerJS the owner of the room id is the sole authority. A former
     // host that rejoins as a spoke must yield even if its local clock is ahead.
     const demoted = net.canHost && net.alive() && !net.canHost();
     if (!demoted && (net.canHost || !bh || clockOf(bh.d) <= W.T + .01)) return;
-    host = false; bots.clear(); snapT = -1; checkpoint = null; ui();
+    host = false; bots.clear(); seq = mine()?.ack || 0; snapT = -1; checkpoint = null; ui();
   }
   if (bh) {
     hostSeen = now;
@@ -157,7 +177,7 @@ function listen() {   // read what everybody last published
       W = saved;
       removeCrew(hostId);
       seen.delete(hostId);
-      for (const a of acts) if (a[0] > mine().ack) { mine().ack = a[0]; G.act(W, myId, a); }
+      CrewInput.consume(W, myId, body, acts);
       host = true; hostId = myId; err = { x: 0, y: 0 }; acts = []; level = W.lv;
       toast('房主走咗，由你接手，繼續飛！'); ui(); announce();
     }
@@ -170,7 +190,10 @@ function adopt(n) {
     for (const h of n.hooks) { const y = o.hooks.find(z => z.by === h.by && z.back === h.back); if (y && Math.hypot(y.x - h.x, y.y - h.y) < 120) { h.x = (h.x + y.x) / 2; h.y = (h.y + y.y) / 2; } }
     const dt = o.tilt - n.tilt; if (Math.abs(dt) < .2) n.tilt += dt * .7;
   } else err = { x: 0, y: 0 };
-  if (first) { first = false; lastEv = n.evn; } W = n; if (!host) level = n.lv; const m = mine(); if (m) acts = acts.filter(a => a[0] > m.ack);
+  if (first) { first = false; lastEv = n.evn; } W = n; if (!host) level = n.lv; const m = mine(); if (m) {
+    acts = acts.filter(a => a[4] === W.run && a[5] === m.gen && a[0] > m.ack);
+    if (o.P[myId]?.gen !== m.gen || o.run !== W.run) seq = m.ack;
+  }
 }
 function removeCrew(id) {
   G.removePlayer(W, id);
@@ -182,7 +205,8 @@ function hostNet() {   // host only: seats, requests, leavers
   for (const [id, s] of seen) { const d = s.d; if (now - s.at > 5000 || d.h) continue; let m = W.P[id];
     if (!m) { if (Object.keys(W.P).length >= 4) { const b = Object.keys(W.P).find(q => W.P[q].bot); if (b) removeCrew(b); } m = G.addPlayer(W, id, { n: d.n, sk: d.k }); if (!m) continue; toast(m.n + ' 上咗嚟！'); ui(); }
     if (W.ph === 'lobby') { m.n = String(d.n || '玩家').slice(0, 10); m.sk = num(d.k) & 3; }
-    for (const a of Array.isArray(d.q) ? d.q.slice(0, 12) : []) if (Array.isArray(a) && num(a[0]) > m.ack) { m.ack = num(a[0]); G.act(W, id, a); } }
+    if (d.c > (m.tick || 0) && CrewInput.receive(W, id, d)) other(id, d.p);
+  }
   for (const id in W.P) if (id !== myId && !W.P[id].bot) {
     const m = W.P[id];
     if (seen.has(id)) delete m.absentSince;
@@ -204,7 +228,15 @@ function update(dt) {
   if (net) listen();
   if (net?.failed?.()) { leave(); busy('重新連線失敗，請再入房或者撳「自己開波」。'); return; }
   if (!net && menuOpen) return;
-  if (host) { const pos = {}; for (const id in W.P) { const p = bodyOf(id); if (p && !p.hang) pos[id] = p; } if (net) hostNet(); if (inGame) G.stepWorld(W, pos, dt); else W.T += dt; }
+  if (host) {
+    if (net) hostNet();
+    const pos = {};
+    for (const id in W.P) {
+      const p = net && id !== myId && !W.P[id].bot ? CrewInput.position(W, W.P[id]) : bodyOf(id);
+      if (p && !p.hang) pos[id] = p;
+    }
+    if (inGame) G.stepWorld(W, pos, dt); else W.T += dt;
+  }
   else { W.T += dt; const k = Math.exp(-8 * dt), ease = o => { if (o.ex || o.ey) { o.ex *= k; o.ey *= k; } }; err.x *= k; err.y *= k;
     if (W.ph === 'play' && performance.now() - hostSeen < 1500) { W.b.x += W.b.vx * dt; W.b.y += W.b.vy * dt; W.tilt = clamp(W.tilt + W.vt * dt, -.42, .42); W.storm += dt * LEVELS[W.lv].storm; for (const o of W.items) { if (o.y < -2) { o.vy += 1300 * dt; o.y = Math.min(0, o.y + o.vy * dt); } o.x += o.vx * dt; ease(o); } for (const o of W.fall) { o.x += o.vx * dt; o.y += o.vy * dt; ease(o); } for (const o of W.rocks) { o.y += o.vy * dt; ease(o); } for (const o of W.birds) ease(o); for (const h of W.hooks) if (!h.back) { h.x += h.ux * C.HOOKV * dt; h.y += h.uy * C.HOOKV * dt; } } }
   if (runSeen !== W.run) { runSeen = W.run; spawn(body, mine() ? mine().slot : 0); for (const [id, p] of locals) spawn(p, W.P[id].slot); for (const [id, o] of bots) if (W.P[id]) spawn(o.p, W.P[id].slot); for (const o of others.values()) o.init = 0; ui(); }
@@ -299,7 +331,7 @@ const on = (id, f) => $(id).addEventListener('click', e => { Sfx.start(); Sfx.pl
 let nb = 1; on('solo', () => solo(nb)); on('botN', () => { nb = (nb + 1) % 4; $('botN').textContent = '電腦隊友：' + nb; });
 on('make', () => open(Net.newCode(), true)); $('joinF').addEventListener('submit', e => { e.preventDefault(); Sfx.start(); const c = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 4) return busy('房號係 4 個字。'); $('codeIn').blur(); open(c, false); });
 on('addbot', () => { addBot(); ui(); }); on('start', go); on('again', go); on('next', () => { level = Math.min(4, W.lv + 1); store.set('level', level); go(); }); for (const i of ['leave', 'quit', 'endquit']) on(i, leave); on('resume', toggleMenu); on('menuB', toggleMenu);
-on('toroom', () => { const { P, run, evn, T } = W; W = Object.assign(G.newWorld(Math.random() * 1e9, level), { P, run: run + 1, evn, T }); for (const p of Object.values(P)) { p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } } ui(); });
+on('toroom', () => { const { P, generation, run, evn, T } = W; W = Object.assign(G.newWorld(Math.random() * 1e9, level), { P, generation, run: run + 1, evn, T }); for (const p of Object.values(P)) { p.motion = null; p.joined = T; p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } } ui(); });
 const snd = () => { $('snd').textContent = $('snd2').textContent = '聲音：' + (Sfx.on ? '開' : '熄'); }; snd(); for (const i of ['snd', 'snd2']) $(i).addEventListener('click', e => { Sfx.toggle(); snd(); e.currentTarget.blur(); });
 on('copy', async () => { const s = Net.kind === 'claude' ? `一齊玩《一籃子麻煩》，入房號：${code}` : location.origin + location.pathname + '#' + code; try { await navigator.clipboard.writeText(s); toast('抄咗，貼俾朋友就得'); } catch { toast('抄唔到，房號係 ' + code); } });
 $('how').textContent = Net.kind === 'claude' ? '朋友開同一個頁面，喺首頁撳你間房，或者輸入房號。' : '將連結傳俾朋友，撳入去就會直接入房。';

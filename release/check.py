@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import sys
 from zipfile import ZipFile
@@ -11,9 +12,6 @@ DESKTOP = ROOT / "desktop"
 sys.path.insert(0, str(DESKTOP))
 import build
 
-# Independent inventory. Review rights and update this list on asset changes.
-GAME = ["index.html", "sim.js", "net.js", "audio.js", "hints.js", "render.js",
-        "input.js", "main.js", "vendor/peerjs.min.js"]
 NOTICES = ["notices/" + name + ".txt" for name in
            ("eventemitter3", "peerjs-js-binarypack", "sdp", "webrtc-adapter")]
 APP = "resources/app/"
@@ -28,12 +26,32 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def inventory():
-    html, files = build.game_files(ROOT)
-    require(files == GAME, "Reconcile the reviewed game list, including input.js")
+def game_resources(root):
+    # Only the reviewed build configuration defines membership and order.
+    # Check names before build.game_files can follow any filesystem paths.
+    scripts = [*build.SCRIPTS, *build.LAZY]
+    require(all(isinstance(s, str) and re.fullmatch(
+        r"(?:vendor/)?[a-zA-Z0-9_-]+(?:\.min)?\.js", s) for s in scripts),
+        "Unsupported desktop resource path")
+    require(len({s.lower() for s in scripts}) == len(scripts), "Duplicate desktop resource")
+    require(build.SCRIPTS and build.SCRIPTS[-1] == "main.js" and "input.js" in build.SCRIPTS
+            and "vendor/peerjs.min.js" in build.LAZY, "Check required desktop dependencies")
+    expected = ["index.html", *scripts]
+    for name in expected:
+        path = root / name
+        require(path.resolve() == path and path.is_file(), f"Missing or linked source {name}")
+    # The builder validates HTML script tags and load order, but accepts
+    # legacy pages without input.js. This audit requires the full list.
+    html, files = build.game_files(root)
+    require(files == expected, "HTML and approved desktop resources differ")
     require("fonts.googleapis.com" not in html and "fonts.gstatic.com" not in html,
             "Remote Google font reference in desktop HTML")
-    sources = GAME + ["vendor/peerjs.LICENSE"] + [
+    return html, files
+
+
+def inventory():
+    html, files = game_resources(ROOT)
+    sources = files + ["vendor/peerjs.LICENSE"] + [
         "desktop/" + s for s in NOTICES + ["SOURCES.md", "package.json", "desktop.cjs", "build.py"]]
     hashes = {}
     for name in sources:
@@ -43,7 +61,7 @@ def inventory():
     require(hashes["vendor/peerjs.min.js"] == build.PEER, "PeerJS pin changed")
     require(json.loads((DESKTOP / "package.json").read_bytes())["main"] == "desktop.cjs",
             "Unexpected Electron entry")
-    return html, hashes
+    return html, files, hashes
 
 
 def verify_tree(folder, expected, url, pin):
@@ -63,7 +81,7 @@ def verify_tree(folder, expected, url, pin):
     return {"files": len(expected), "manifest_sha256": build.digest(manifest)}
 
 
-def verify(target, html, hashes):
+def verify(target, html, files, hashes):
     archive, url = build.runtime(target, offline=True)
     exe = "BasketOfTrouble" + (".exe" if target == "win32" else "")
     expected = {}
@@ -79,9 +97,9 @@ def verify(target, html, hashes):
         expected[name] = hashes["desktop/" + name]
     for name in ("desktop.cjs", "package.json"):
         expected[APP + name] = hashes["desktop/" + name]
-    for name in GAME + ["vendor/peerjs.LICENSE"]:
+    for name in files + ["vendor/peerjs.LICENSE"]:
         expected[APP + "game/" + name] = hashes[name] if name != "index.html" else sha(html.encode())
-    expected[APP + "resources.json"] = sha((json.dumps(GAME, indent=2) + "\n").encode())
+    expected[APP + "resources.json"] = sha((json.dumps(files, indent=2) + "\n").encode())
     folder = DESKTOP / "dist" / f"BasketOfTrouble-{target}-x64"
     report = verify_tree(folder, expected, url, build.SHA256[target])
     if target == "linux":
@@ -93,7 +111,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=["linux", "win32"], action="append", default=[])
     args = parser.parse_args()
-    html, hashes = inventory()
-    print(json.dumps({"source_sha256": hashes, "electron": build.VERSION,
-                      "packages": {t: verify(t, html, hashes) for t in args.target}},
+    html, files, hashes = inventory()
+    print(json.dumps({"resources": files, "source_sha256": hashes, "electron": build.VERSION,
+                      "packages": {t: verify(t, html, files, hashes) for t in args.target}},
                      indent=2, sort_keys=True))
