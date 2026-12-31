@@ -55,7 +55,7 @@ test('a recycled seat rejects a previous occupant even when the peer id is reuse
   assert.notEqual(stale.g,n.P.guest.gen);
   assert.equal(apply(n,stale),false);
   apply(n,packet(n,2,stale.q));
-  assert.equal(n.call,undefined);
+  assert.ok(!n.call);
   apply(n,packet(n,3,[cmd(n,1,'emo',1)]));
   assert.equal(n.call.k,1);
 });

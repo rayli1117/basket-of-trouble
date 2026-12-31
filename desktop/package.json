@@ -1,0 +1,7 @@
+{
+  "name": "basket-of-trouble",
+  "productName": "Basket of Trouble",
+  "version": "0.1.0",
+  "private": true,
+  "main": "desktop.cjs"
+}

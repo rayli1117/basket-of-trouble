@@ -55,7 +55,7 @@ const assert = require('node:assert/strict');
       DEBUG.net.set = d => send({...d,q:stale});
     });
     await host.waitForFunction(id => DEBUG.W.P[id].motion && DEBUG.W.T - DEBUG.W.t0 > 1,id);
-    assert.equal(await host.evaluate(() => DEBUG.W.call),undefined);
+    assert.ok(!await host.evaluate(() => DEBUG.W.call));
     assert.equal(await host.evaluate(id => DEBUG.W.P[id].ack,id),3);
     assert.deepEqual(errors,[]);
     console.log('Previous-run queue rejected after rematch');

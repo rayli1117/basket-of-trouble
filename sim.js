@@ -100,9 +100,9 @@ function removePlayer(W, id) {
   delete W.P[id];
 }
 function startRun(W, seed, lv) {
-  delete W.call; W.scr = W.ts = 0;
+  W.call = null; W.scr = W.ts = 0;
   const keep = { P: W.P, generation: W.generation, run: W.run + 1, evn: W.evn, ev: W.ev, T: W.T }; Object.assign(W, newWorld(seed, lv), keep); W.ph = 'play'; W.t0 = W.T;
-  for (const p of Object.values(W.P)) { p.motion = null; p.joined = W.T; p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; }
+  for (const p of Object.values(W.P)) { p.motion = null; p.joined = W.T; p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; p.coverUntil = 0; }
   item(W, 'coal', 100, 0); item(W, 'coal', -70, 0); item(W, 'box', 170, 0); ev(W, 'go');
 }
 function item(W, k, x, y, vx = 0, vy = 0, by = '') { if (W.items.length >= 18) W.items.shift(); const o = { id: nid(W), k, x, y, vx, vy, by, a: 0 }; W.items.push(o); return o; }
@@ -140,9 +140,23 @@ function context(W, id, x, y) {
   if (m.carry) return { k: 'put', t: '放低' };
   return null;
 }
+// Cover the current stretch and the next village while a human pilots.
+// Distance, not a button cadence: the assignment survives slow headwinds.
+function coverFreight(W, m) {
+  m.coverUntil = (Math.floor(W.b.x / C.SEG) + 2) * C.SEG;
+}
 function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
   const m = W.P[id]; if (!m) return; const k = a[1], x = clamp(num(a[2]), -900, 900), y = clamp(num(a[3]), -900, 900);
-  if (k === 'emo') { const e = clamp(num(a[4]) | 0, 0, 3); ev(W, 'emo', m.slot, 0, e); if (!m.bot && e < 3 && W.ph === 'play') { W.call = { k: e, t: W.T, h: -W.b.y + [320, -320, 0][e] }; for (const q in W.P) if (W.P[q].bot) { ev(W, 'emo', W.P[q].slot, 0, 4); break; } } return; }   // computer teammates obey calls
+  if (k === 'emo') {
+    const e = clamp(num(a[4]) | 0, 0, 3);
+    ev(W, 'emo', m.slot, 0, e);
+    if (!m.bot && e < 3 && W.ph === 'play') {
+      coverFreight(W, m);
+      W.call = { k: e, t: W.T, h: -W.b.y + [320, -320, 0][e] };
+      for (const q in W.P) if (W.P[q].bot) { ev(W, 'emo', W.P[q].slot, 0, 4); break; }
+    }
+    return;
+  }
   if (W.ph !== 'play') return;
   if (k === 'fall') { if (!m.hang) { m.hang = crew(W) > 1 ? 9 : 3; m.hx = x < 0 ? -C.HB : C.HB; m.s[4]++; if (m.carry) { toss(W, { k: m.carry, x, y, vx: 0, vy: 0 }); m.carry = ''; } ev(W, 'fall', x, y, m.slot); m.fallId = W.evn; } return; }
   if (m.hang) return;
@@ -171,7 +185,12 @@ function stepWorld(W, pos, dt) {
   const L = LEVELS[W.lv], b = W.b, ids = Object.keys(W.P), n = crew(W), t = W.T - W.t0; W.hit = Math.max(0, W.hit - dt);
   /* stations: holding F */
   let burn = 0, vent = 0; W.tg = 0;
-  for (const q of ids) { const p = pos[q], m = W.P[q]; if (!p || !p.use || m.hang) continue; const c = context(W, q, p.x, p.y); if (!c || !c.hold) continue;
+  for (const q of ids) { const p = pos[q], m = W.P[q];
+    if (m.coverUntil && b.x >= m.coverUntil) m.coverUntil = 0;
+    if (!p || !p.use || m.hang) continue;
+    const c = context(W, q, p.x, p.y);
+    if (!c || !c.hold) continue;
+    if (!m.bot) coverFreight(W, m);
     if (c.k === 'burn') { burn = 1; m.s[0] += dt; } else if (c.k === 'vent') vent = 1; else if (c.k === 'patch') { const h = perchHole(W, p.x, p.y); if (h && (h.p -= dt / 1.1) <= 0) { W.holes.splice(W.holes.indexOf(h), 1); ev(W, 'patched', h.x, -230); } } }
   if (burn && !W.blast) ev(W, 'burn'); if (vent && !W.vent) ev(W, 'vent', ST.vent, -60); W.blast = burn; W.vent = vent;
   /* lift */
@@ -250,13 +269,19 @@ function hole(W, x) { if (W.holes.length >= 4) return; x = x || (Math.random() <
 const bob = (o, T) => o.st ? o.y : o.y + Math.sin(T * 1.4 + o.id) * 12;
 function picksNear(W, x, r = 1) { const s = Math.floor(x / C.SEG), out = []; for (let i = s - r; i <= s + r; i++) out.push(...seg(W, i).picks); return out; }
 /* Keyboard and touch aiming: the nearest sensible target in reach. */
-function autoAim(W, id, p) {
+function autoAim(W, id, p, supportOnly = false) {
   const m = W.P[id]; if (!m) return null;
   if (m.carry) { if (m.carry === 'coal' && Math.abs(p.x) > 40) { const q = .5 * Math.asin(Math.min(1, 1300 * Math.abs(p.x) / 409600)) + .03; return { x: -Math.sign(p.x) * Math.cos(q), y: -Math.sin(q) }; } return { x: p.f * .8, y: -.6 }; }
   let best = null, bd = 1e9; const c = Math.cos(W.tilt), s = Math.sin(W.tilt), px = W.b.x + p.x * c - (p.y - 34) * s, py = W.b.y + p.x * s + (p.y - 34) * c;
   const add = (x, y, w) => { const dx = x - px, dy = y - py, d = Math.hypot(dx, dy); if (d < C.HOOK - 15 && d * w < bd) { bd = d * w; best = { x: dx * c + dy * s, y: -dx * s + dy * c }; } };
   for (const d of W.birds) if (!d.dead) { const x = d.lx * c - d.ly * s, y = d.lx * s + d.ly * c; add(W.b.x + x, W.b.y + y, d.p < 3.4 ? .3 : .6); }
-  for (const o of picksNear(W, W.b.x)) if (!W.gone[o.id] && !W.hooks.some(h => h.c && 0)) { const d = Math.hypot(o.x - px, o.y - py) / C.HOOKV; add(o.x - W.b.vx * d, bob(o, W.T) - W.b.vy * d, o.k === 'goat' ? 2 : W.fuel < 45 && o.k === 'coal' ? .5 : 1); }
+  for (const o of picksNear(W, W.b.x)) {
+    if (W.gone[o.id]) continue;
+    // Let the free hook operator choose freight. Keep fuel, kits and birds.
+    if (supportOnly && (o.k === 'box' || o.k === 'goat')) continue;
+    const d = Math.hypot(o.x - px, o.y - py) / C.HOOKV;
+    add(o.x - W.b.vx * d, bob(o, W.T) - W.b.vy * d, o.k === 'goat' ? 2 : W.fuel < 45 && o.k === 'coal' ? .5 : 1);
+  }
   return best;
 }
 /* Where something thrown from (x,y) in the basket will land, in world x. Same numbers as the real fall. */
@@ -272,20 +297,25 @@ const overVillage = W => { const x = W.b.x + W.b.vx * .85, v = seg(W, Math.floor
 const R = Math.round, R1 = v => Math.round(v * 10) / 10, R3 = v => Math.round(v * 1000) / 1000, KI = ['', 'coal', 'box', 'kit', 'goat'];
 const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T', 'tb', 'tr', 'hit', 'scr', 'ts'];
 function pack(W) {
-  const P = {};
+  const P = {}, seats = [];
   for (const q in W.P) {
     const p = W.P[q], hang = p.hang ? Math.max(.1, R1(p.hang)) : 0;
     P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), hang, p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)];
-    P[q].push(hang ? p.fallId || 0 : 0, p.gen, p.tick || 0);
+    // Keep the rescue event at index 13 even when only freight cover is active.
+    const cover = !p.bot && p.coverUntil > W.b.x;
+    if (hang || cover) P[q].push(hang ? p.fallId || 0 : 0);
+    if (cover) P[q].push(p.coverUntil / C.SEG);
+    // Keep network migration metadata separate from the gameplay row.
     const a = p.motion;
-    if (a) P[q].push([a.x, a.y, R3(a.t), a.rs, a.hang ? 1 : 0]);
+    seats[p.slot] = [p.gen, p.tick || 0];
+    if (a) seats[p.slot].push(a.x, a.y, R3(a.t), a.rs, a.hang ? 1 : 0);
   }
   function cargo(o) {
     const row = [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)];
     if (W.P[o.by]) row.push(W.P[o.by].slot, R3(o.a || 0));
     return row;
   }
-  return { generation: W.generation, r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
+  return { generation: W.generation, seats, r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k] || 0)), P,
     i: W.items.map(cargo), a: W.fall.map(cargo),
     call: W.call && [W.call.k, R3(W.call.t), R1(W.call.h)],
     g: Object.keys(W.gone).map(Number), u: W.birds.map(o => [o.id, R(o.lx), R(o.ly), R(o.tx), R(o.ty), R1(o.p), o.dead]), k: W.hooks.map(h => [h.by, R(h.x), R(h.y), R3(h.ux), R3(h.uy), R(h.d), h.back, KI.indexOf(h.c)]), o: W.holes.map(h => [h.id, R(h.x), R3(h.p)]), q: W.rocks.map(o => [o.id, R(o.x), R(o.y), R(o.vy)]), e: W.ev, w: W.why };
@@ -296,14 +326,20 @@ function unpack(a) {   // everything from the network is coerced, never trusted
   W.generation = num(a.generation); W.run = num(a.r); W.ph = ['lobby', 'play', 'over', 'win'].includes(a.h) ? a.h : 'lobby'; W.b = { x: num(b[0]), y: num(b[1]), vx: num(b[2]), vy: num(b[3]) }; F.forEach((k, i) => W[k] = num(arr(a.f)[i], W[k]));
   for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) {
     if (q in Object.prototype) continue;
-    const p = arr(a.P[q]), pos = arr(p[16]);
+    const p = arr(a.P[q]), slot = clamp(num(p[0]) | 0, 0, 3);
+    const [gen, tick, ...pos] = arr(arr(a.seats)[slot]).slice(0, 7);
     const motion = pos.length === 5 ? { x:num(pos[0]), y:num(pos[1]), t:num(pos[2]), rs:num(pos[3]), hang:!!pos[4], dx:60, dy:110, use:false } : null;
-    W.P[q] = { gen:num(p[14]), tick:num(p[15]), motion, slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) }; }
+    W.P[q] = { gen:num(gen), tick:num(tick), motion, slot, n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) };
+    const end = p[14];
+    W.P[q].coverUntil = !W.P[q].bot && Number.isSafeInteger(end) && end > 0 && end <= LEVELS[W.lv].len + 1 && end * C.SEG > W.b.x ? end * C.SEG : 0;
+  }
   const slots = Object.keys(W.P);
   const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]),
     by: slots.find(id => W.P[id].slot === r[6]) || '', a: num(r[7], 9) });
   W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
-  if (Array.isArray(a.call)) W.call = { k: num(a.call[0]), t: num(a.call[1]), h: num(a.call[2]) };
+  if (Array.isArray(a.call) && [0, 1, 2].includes(a.call[0]) && Number.isFinite(a.call[1]) && Number.isFinite(a.call[2])) {
+    W.call = { k: a.call[0], t: a.call[1], h: a.call[2] };
+  }
   for (const k of arr(a.g).slice(0, 80)) W.gone[num(k)] = 1; W.birds = rows(a.u).map(r => ({ id: r[0], lx: num(r[1]), ly: num(r[2]), tx: num(r[3]), ty: num(r[4]), p: num(r[5]), dead: num(r[6]), vy: 0 }));
   W.hooks = arr(a.k).slice(0, 4).filter(Array.isArray).map(r => ({ by: String(r[0]), x: num(r[1]), y: num(r[2]), ux: num(r[3]), uy: num(r[4]), d: num(r[5]), back: num(r[6]), c: KI[num(r[7])] || '' }));
   W.holes = rows(a.o).map(r => ({ id: r[0], x: num(r[1]), p: num(r[2], 1) })); W.rocks = rows(a.q).map(r => ({ id: r[0], x: num(r[1]), y: num(r[2]), vy: num(r[3]) }));
@@ -360,7 +396,21 @@ function think(W, id, p, mem, dt) {
   if (W.holes.length && (n === 1 || !pilot || bots.length === 1 && slack < .5)) { const h = W.holes[0], x = Math.sign(h.x) * 140; if (p.on === 'p' && Math.sign(p.x) === Math.sign(h.x)) use = go(x, 40); else if (go(x, 20) && p.on === 'f') inp.j = 1; return { inp, out, use }; }
   if (p.on === 'p' && !W.holes.length) inp.d = 1;
   if (!m.carry && nextV(W) < 900) { const o = W.items.filter(o => o.k === 'box' || o.k === 'goat').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (o) { if (go(o.x, 18)) act('use'); return { inp, out, use }; } }
-  if (!m.carry && !W.hooks.some(h => h.by === id)) { const a = autoAim(W, id, p); if (a && mem.cd <= 0 && (W.items.length < 11 || W.birds.length)) { const e = .06 * (Math.random() - .5), l = Math.hypot(a.x, a.y); act('fire', a.x / l + e, a.y / l + e); mem.cd = .9; } }
+  if (!m.carry && mem.cd <= 0 && !W.hooks.some(h => h.by === id) && (W.items.length < 11 || W.birds.length)) {
+    // A player calling the flight, working a station or firing a hook
+    // can leave collection to us. No change to the player's own auto-aim.
+    const supportOnly = ids.some(q => {
+      const body = others(q), mate = W.P[q];
+      return q !== id && !mate.bot && !mate.hang && body && !body.use && !(body.stun > 0)
+        && W.b.x >= (mate.coverUntil || 0) && !W.hooks.some(h => h.by === q);
+    });
+    const a = autoAim(W, id, p, supportOnly);
+    if (a) {
+      const e = .06 * (Math.random() - .5), l = Math.hypot(a.x, a.y);
+      act('fire', a.x / l + e, a.y / l + e);
+      mem.cd = .9;
+    }
+  }
   if (Math.abs(W.tilt) > .1) go(-Math.sign(W.tilt) * 150, 30); else go([30, -90, 110, -30][m.slot], 40);
   return { inp, out, use };
 }
