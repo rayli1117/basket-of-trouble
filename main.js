@@ -10,11 +10,11 @@ let session = 0, checkpoint = null;
 let seen = new Map(), acts = [], seq = 0, lastEv = 0, first = true, runSeen = -1, others = new Map(), bots = new Map(), pubT = 0, tick = 0, joinedAt = 0, hostSeen = 0, snapT = -1, err = { x: 0, y: 0 }, lost = 0, savedRun = -1, fireQ = null, newBest = false;
 
 /* ---------- input ---------- */
-const keys = {}, mouse = { x: 0, y: 0, live: false }; let isTouch = matchMedia('(pointer:coarse)').matches, jumpEdge = false, dropEdge = false;
+const keys = {}, mouse = { x: 0, y: 0, live: false }; let padMode = false, isTouch = matchMedia('(pointer:coarse)').matches, jumpEdge = false, dropEdge = false;
 const MAP = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyS: 'd', ArrowDown: 'd', KeyW: 'j', ArrowUp: 'j', Space: 'j', KeyF: 'u', KeyE: 'u', KeyK: 'u', KeyJ: 'a' };
 const playing = () => inGame && !menuOpen && ['lobby', 'play'].includes(W.ph), mine = () => W.P[myId];
 addEventListener('keydown', e => {
-  if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; Sfx.start();
+  if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; padMode = false; Sfx.start();
   if (e.code === 'Escape' && inGame && !e.repeat) return toggleMenu();
   if (/^Digit[1-4]$/.test(e.code) && playing()) return doAct('emo', +e.code[5] - 1);
   const k = MAP[e.code]; if (!k || !playing()) return; if (e.target.tagName === 'BUTTON') e.target.blur(); e.preventDefault(); if (!e.repeat) { if (k === 'a') mouse.live = false; press(k); }
@@ -27,6 +27,7 @@ function releaseInput() {
   pads.release();
 }
 addEventListener('blur', releaseInput);
+addEventListener('pointerdown', () => { padMode = false; }, true);
 function press(k) { keys[k] = true; if (k === 'j') jumpEdge = true; if (k === 'd') dropEdge = true; if (k === 'a') shoot(); if (k === 'u') { const c = ctx(); if (c && !c.hold && c.k !== 'no') doAct('use', c.k, c.q ?? c.i); } }
 const ctx = () => mine() && !body.hang ? G.context(W, myId, body.x, body.y) : null;
 function aimDir(id = myId, player = body) {
@@ -41,7 +42,7 @@ function shoot(id = myId, p = body, send = doAct) {
   send('fire', Math.round(a.x * 1000) / 1000, Math.round(a.y * 1000) / 1000);
 }
 const cv = $('c'); cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.live = true; } });
+cv.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { padMode = false; mouse.x = e.clientX; mouse.y = e.clientY; mouse.live = true; } });
 cv.addEventListener('pointerdown', e => { Sfx.start(); if (e.pointerType === 'touch') { if (!isTouch) { isTouch = true; ui(); } return; } mouse.x = e.clientX; mouse.y = e.clientY; mouse.live = true; if (playing()) shoot(); });
 for (const b of document.querySelectorAll('#pad [data-k]')) {
   const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.start(); try { b.setPointerCapture(e.pointerId); } catch {} b.classList.add('on'); if (playing()) press(k); });
@@ -53,7 +54,8 @@ function doAct(k, a, b) { const v = [++seq, k, Math.round(body.x), Math.round(bo
 /* Local seats share the basket and camera. Only P1 participates in online rooms. */
 const locals = new Map();
 const pads = BasketInput.controller({
-  state: () => ({active: inGame, local: inGame && !net, phase: W.ph, menu: menuOpen}),
+  state: () => ({active: inGame, local: inGame && !net, phase: W.ph, menu: menuOpen, count: locals.size + 1}),
+  primary(on) { padMode = on; if (on) mouse.live = false; },
   join: joinLocal, pause: toggleMenu, notice: toast
 });
 function joinLocal() {
@@ -70,7 +72,7 @@ function joinLocal() {
   spawn(p, m.slot);
   p.localSeat = seat;
   locals.set(id, p);
-  toast(m.n + ' 加入！A 跳、X 用、B 鉤／掟');
+  Sfx.play('vote');
   return seat;
 }
 function controllerInput(id, p, seat) {
@@ -84,7 +86,7 @@ function controllerInput(id, p, seat) {
 
 /* ---------- rooms ---------- */
 const dispB = () => ({ x: W.b.x + err.x, y: W.b.y + err.y, vx: W.b.vx, vy: W.b.vy });
-function reset() { releaseInput(); pads.reset(); locals.clear(); checkpoint = null; hostId = ''; body = G.newBody(); others.clear(); bots.clear(); seen.clear(); acts = []; seq = 0; lastEv = 0; first = true; runSeen = -1; snapT = -1; err = { x: 0, y: 0 }; lost = 0; R.clear(); }
+function reset() { $('toast').hidden = true; releaseInput(); pads.reset(); locals.clear(); checkpoint = null; hostId = ''; body = G.newBody(); others.clear(); bots.clear(); seen.clear(); acts = []; seq = 0; lastEv = 0; first = true; runSeen = -1; snapT = -1; err = { x: 0, y: 0 }; lost = 0; R.clear(); }
 const go = () => G.startRun(W, Math.random() * 1e9, level);
 function solo(n) { leave(); W = G.newWorld(Math.random() * 1e9, level); inGame = true; G.addPlayer(W, myId, me); for (let i = 0; i < n; i++) addBot(); go(); ui(); }
 async function open(c, create) {
@@ -240,8 +242,24 @@ function advance(now) { let d = Math.min((now - last) / 1000, document.hidden ? 
 function draw(now) {
   requestAnimationFrame(draw); pads.frame(); const dt = clamp((now - painted) / 1000, 0, .05); painted = now; if (now > last) advance(now);
   const b = dispB(), players = [], m = mine(); if (inGame) { for (const id in W.P) { const p = bodyOf(id); if (p) players.push({ id, p, m: W.P[id] }); } } else { b.y += Math.sin(clock) * 6 - 60; for (let i = 0; i < 4; i++) players.push({ id: i, p: { ...G.newBody(), x: [-165, -70, 75, 160][i], f: i < 2 ? 1 : -1 }, m: { slot: i, n: '', sk: i, carry: i === 1 ? 'box' : '' } }); }
-  let aim = null; if (playing() && m && !body.hang && W.ph === 'play') { const a = aimDir(), x = body.x, y = body.y - (m.carry ? 44 : 34); if (m.carry) aim = { throw: 1, x, y, vx: a.x * 640, vy: a.y * 640 }; else if (mouse.live && !isTouch || a.lock) aim = { x, y, vx: a.x, vy: a.y, lock: a.lock, lx: a.lx, ly: a.ly }; }
-  R.frame({ W, b, me: body, players, ctx: playing() && W.ph === 'play' ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch, menu: !inGame || W.ph === 'lobby' });
+  const live = playing() && m && W.ph === 'play', local = locals.size > 0;
+  const cues = local && live ? [] : null;
+  let aim = null;
+  if (live) for (const {id, p, m} of players) {
+    if (p !== body && !locals.has(id)) continue;
+    const seat = p === body ? 0 : p.localSeat, pad = seat > 0 || padMode;
+    const a = aimDir(id, p), x = p.x, y = p.y - (m.carry ? 44 : 34);
+    const path = p.hang ? null : m.carry ? {throw:1, x, y, vx:a.x * 640, vy:a.y * 640}
+      : {x, y, vx:a.x, vy:a.y, lock:a.lock, lx:a.lx, ly:a.ly};
+    if (!seat && (m.carry || mouse.live && !isTouch || a.lock || pad)) aim = path;
+    if (cues) {
+      const ready = path?.throw && ['box','goat'].includes(m.carry) && G.landing(W, x, y, path.vx, path.vy)?.ok;
+      cues.push({seat, m, pad, ready, touch: isTouch && !pad, held:p.use, color:R.COL[m.slot],
+        missing:seat > 0 && !pads.connected(seat), aim:path, ctx:G.context(W, id, p.x, p.y)});
+    }
+  }
+  SeatUI.update(cues, padMode);
+  R.frame({ W, b, me: body, players, local, cues, pad:padMode, ctx: live ? ctx() : null, aim, mouse: mouse.live, help: menuOpen, t: clock, dt, touch: isTouch && !padMode, menu: !inGame || W.ph === 'lobby' });
 }
 /* A hidden tab stops painting, but the host must keep flying for everyone else. */
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) advance(performance.now()); }; } catch { setInterval(() => { if (document.hidden) advance(performance.now()); }, 250); }
@@ -260,6 +278,7 @@ function ui() {
   if (!inGame || W.run !== helpRun || !['play', 'lobby'].includes(W.ph)) menuOpen = false;
   document.body.classList.toggle('help', menuOpen);
   $('liveNotice').hidden = !net;
+  pads.refresh();
   lastKey = uiKey(); const ph = W.ph; if (inGame && !host) level = W.lv;
   $('title').hidden = inGame; $('room').hidden = !(inGame && ph === 'lobby'); $('end').hidden = !(inGame && ['over', 'win'].includes(ph)); $('menu').hidden = !menuOpen;
   document.body.classList.toggle('playing', inGame && ['lobby', 'play'].includes(ph)); document.body.classList.toggle('touch', isTouch);
@@ -273,7 +292,8 @@ function ui() {
     const win = ph === 'win', e5 = W.lv === 5, gl = G.goals(W); $('endT').textContent = win ? '到埗喇！' : e5 ? '旅程完結' : '冧籃喇…'; $('endS').textContent = win ? starText(W.stars) : e5 ? G.dist(W) + ' 米' : starText(0);
     $('endN').textContent = win ? `送到 ${W.score} 件貨，用咗 ${Math.round(W.go)} 秒。` + (W.stars < 2 ? `送夠 ${gl[1]} 件有兩粒星。` : W.stars < 3 ? `送夠 ${gl[2]} 件有三粒星。` : '全滿分！') : `${W.why || '撞壞咗個籃'}。送到 ${W.score} 件貨，飛咗 ${G.dist(W)} 米。`; if (newBest) $('endN').textContent += ' 新紀錄！';
     const t = $('stats'); t.replaceChildren(); const h = el('tr'); for (const s of ['', '噴火秒', '鉤中', '送貨', '救人', '跌落']) h.append(el('th', '', s)); t.append(h);
-    for (const p of Object.values(W.P).sort((a, b) => a.slot - b.slot)) { const r = el('tr'), n = el('td', '', 'P' + (p.slot + 1) + ' ' + (p === mine() ? '你' : p.n)); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
+    const order = id => locals.size ? (id === myId ? 0 : locals.get(id)?.localSeat ?? C.MAXP) : W.P[id].slot;
+    for (const id of Object.keys(W.P).sort((a, b) => order(a) - order(b))) { const p = W.P[id], r = el('tr'), n = el('td', '', locals.size ? SeatUI.label(p, p === mine(), true) : 'P' + (p.slot + 1) + ' ' + (p === mine() ? '你' : p.n)); n.style.color = R.COL[p.slot]; r.append(n); for (const v of p.s) r.append(el('td', '', String(Math.round(v)))); t.append(r); }
     $('next').hidden = !(host && win && W.lv < 4); $('again').hidden = !host; $('toroom').hidden = !(host && net); $('waitend').hidden = host;
   }
 }
