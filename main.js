@@ -20,14 +20,26 @@ addEventListener('keydown', e => {
   const k = MAP[e.code]; if (!k || !playing()) return; if (e.target.tagName === 'BUTTON') e.target.blur(); e.preventDefault(); if (!e.repeat) { if (k === 'a') mouse.live = false; press(k); }
 });
 addEventListener('keyup', e => { const k = MAP[e.code]; if (k) keys[k] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+function releaseInput() {
+  for (const k in keys) keys[k] = false;
+  jumpEdge = dropEdge = body.use = false;
+  for (const p of locals.values()) p.use = false;
+  pads.release();
+}
+addEventListener('blur', releaseInput);
 function press(k) { keys[k] = true; if (k === 'j') jumpEdge = true; if (k === 'd') dropEdge = true; if (k === 'a') shoot(); if (k === 'u') { const c = ctx(); if (c && !c.hold && c.k !== 'no') doAct('use', c.k, c.q ?? c.i); } }
 const ctx = () => mine() && !body.hang ? G.context(W, myId, body.x, body.y) : null;
-function aimDir() {
-  if (mouse.live && !isTouch) { const p = R.toLocal(mouse.x, mouse.y, dispB(), W.tilt), dx = p.x - body.x, dy = p.y - (body.y - 36), l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; }
-  const a = G.autoAim(W, myId, body); if (a) { const l = Math.hypot(a.x, a.y) || 1; return { x: a.x / l, y: a.y / l, lock: !(mine() || {}).carry, lx: a.x, ly: a.y }; } return { x: body.f * .72, y: -.7 };
+function aimDir(id = myId, player = body) {
+  if (id === myId && mouse.live && !isTouch) { const p = R.toLocal(mouse.x, mouse.y, dispB(), W.tilt), dx = p.x - body.x, dy = p.y - (body.y - 36), l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; }
+  const a = G.autoAim(W, id, player); if (a) { const l = Math.hypot(a.x, a.y) || 1; return { x: a.x / l, y: a.y / l, lock: !W.P[id]?.carry, lx: a.x, ly: a.y }; } return { x: player.f * .72, y: -.7 };
 }
-function shoot() { if (!mine() || body.hang || body.stun > 0 || body.cd > 0 || W.ph !== 'play') return; const a = aimDir(); body.cd = .3; if (Math.abs(a.x) > .15) body.f = Math.sign(a.x); doAct('fire', Math.round(a.x * 1000) / 1000, Math.round(a.y * 1000) / 1000); }
+function shoot(id = myId, p = body, send = doAct) {
+  if (!W.P[id] || p.hang || p.stun > 0 || p.cd > 0 || W.ph !== 'play') return;
+  const a = aimDir(id, p);
+  p.cd = .3;
+  if (Math.abs(a.x) > .15) p.f = Math.sign(a.x);
+  send('fire', Math.round(a.x * 1000) / 1000, Math.round(a.y * 1000) / 1000);
+}
 const cv = $('c'); cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.live = true; } });
 cv.addEventListener('pointerdown', e => { Sfx.start(); if (e.pointerType === 'touch') { if (!isTouch) { isTouch = true; ui(); } return; } mouse.x = e.clientX; mouse.y = e.clientY; mouse.live = true; if (playing()) shoot(); });
@@ -38,9 +50,41 @@ for (const b of document.querySelectorAll('#pad [data-k]')) {
 for (const b of document.querySelectorAll('#emo button')) b.addEventListener('click', () => { doAct('emo', +b.dataset.e); b.blur(); });
 function doAct(k, a, b) { const v = [++seq, k, Math.round(body.x), Math.round(body.y)]; if (a !== undefined) v.push(a); if (b !== undefined) v.push(b); if (host) G.act(W, myId, v); else { acts.push(v); if (acts.length > 12) acts.shift(); } }
 
+/* Local seats share the basket and camera. Only P1 participates in online rooms. */
+const locals = new Map();
+const pads = BasketInput.controller({
+  state: () => ({active: inGame, local: inGame && !net, phase: W.ph, menu: menuOpen}),
+  join: joinLocal, pause: toggleMenu, notice: toast
+});
+function joinLocal() {
+  if (net || !inGame || W.ph !== 'play') return null;
+  if (Object.keys(W.P).length >= C.MAXP) {
+    const bot = Object.keys(W.P).find(id => W.P[id].bot);
+    if (!bot) { toast('已經有 4 個玩家喇'); return null; }
+    removeCrew(bot);
+  }
+  const seat = locals.size + 1, id = 'local-' + seat;
+  const skin = [0, 1, 2, 3].find(k => !Object.values(W.P).some(m => m.sk === k));
+  const m = G.addPlayer(W, id, {n: 'P' + (seat + 1), sk: skin ?? seat});
+  const p = G.newBody();
+  spawn(p, m.slot);
+  p.localSeat = seat;
+  locals.set(id, p);
+  toast(m.n + ' 加入！A 跳、X 用、B 鉤／掟');
+  return seat;
+}
+function controllerInput(id, p, seat) {
+  if (!playing()) { p.use = false; return {}; }
+  const send = id === myId ? doAct : (k, a, b) => G.act(W, id, [0, k, p.x, p.y, a, b]);
+  return pads.gameplay(seat, W, id, p, send, () => {
+    if (id === myId) mouse.live = false;
+    shoot(id, p, send);
+  });
+}
+
 /* ---------- rooms ---------- */
 const dispB = () => ({ x: W.b.x + err.x, y: W.b.y + err.y, vx: W.b.vx, vy: W.b.vy });
-function reset() { checkpoint = null; hostId = ''; body = G.newBody(); others.clear(); bots.clear(); seen.clear(); acts = []; seq = 0; lastEv = 0; first = true; runSeen = -1; snapT = -1; err = { x: 0, y: 0 }; lost = 0; R.clear(); }
+function reset() { releaseInput(); pads.reset(); locals.clear(); checkpoint = null; hostId = ''; body = G.newBody(); others.clear(); bots.clear(); seen.clear(); acts = []; seq = 0; lastEv = 0; first = true; runSeen = -1; snapT = -1; err = { x: 0, y: 0 }; lost = 0; R.clear(); }
 const go = () => G.startRun(W, Math.random() * 1e9, level);
 function solo(n) { leave(); W = G.newWorld(Math.random() * 1e9, level); inGame = true; G.addPlayer(W, myId, me); for (let i = 0; i < n; i++) addBot(); go(); ui(); }
 async function open(c, create) {
@@ -156,13 +200,29 @@ function update(dt) {
   if (host) { const pos = {}; for (const id in W.P) { const p = bodyOf(id); if (p && !p.hang) pos[id] = p; } if (net) hostNet(); if (inGame) G.stepWorld(W, pos, dt); else W.T += dt; }
   else { W.T += dt; const k = Math.exp(-8 * dt), ease = o => { if (o.ex || o.ey) { o.ex *= k; o.ey *= k; } }; err.x *= k; err.y *= k;
     if (W.ph === 'play' && performance.now() - hostSeen < 1500) { W.b.x += W.b.vx * dt; W.b.y += W.b.vy * dt; W.tilt = clamp(W.tilt + W.vt * dt, -.42, .42); W.storm += dt * LEVELS[W.lv].storm; for (const o of W.items) { if (o.y < -2) { o.vy += 1300 * dt; o.y = Math.min(0, o.y + o.vy * dt); } o.x += o.vx * dt; ease(o); } for (const o of W.fall) { o.x += o.vx * dt; o.y += o.vy * dt; ease(o); } for (const o of W.rocks) { o.y += o.vy * dt; ease(o); } for (const o of W.birds) ease(o); for (const h of W.hooks) if (!h.back) { h.x += h.ux * C.HOOKV * dt; h.y += h.uy * C.HOOKV * dt; } } }
-  if (runSeen !== W.run) { runSeen = W.run; spawn(body, mine() ? mine().slot : 0); for (const [id, o] of bots) if (W.P[id]) spawn(o.p, W.P[id].slot); for (const o of others.values()) o.init = 0; ui(); }
+  if (runSeen !== W.run) { runSeen = W.run; spawn(body, mine() ? mine().slot : 0); for (const [id, p] of locals) spawn(p, W.P[id].slot); for (const [id, o] of bots) if (W.P[id]) spawn(o.p, W.P[id].slot); for (const o of others.values()) o.init = 0; ui(); }
   const m = mine();
   if (m && inGame) {
-    applyBody(body, m); const on = playing(), inp = on ? { l: keys.l, r: keys.r, d: dropEdge, j: jumpEdge, jh: keys.j } : {}; jumpEdge = dropEdge = false; const c = ctx(); body.use = !!(on && keys.u && c && c.hold);
+    applyBody(body, m);
+    const inp = controllerInput(myId, body, 0);
+    if (playing()) {
+      if (keys.l || keys.r) { inp.l = keys.l; inp.r = keys.r; }
+      inp.j ||= jumpEdge; inp.jh ||= keys.j; inp.d ||= dropEdge;
+      body.use ||= !!(keys.u && ctx()?.hold);
+    }
+    jumpEdge = dropEdge = false;
     if (window.AUTOPILOT) { const r = G.think(W, myId, body, window.AUTOPILOT, dt); Object.assign(inp, r.inp); body.use = r.use; for (const a of r.out) doAct(a[0], a[3], a[4]); }
     G.stepBody(body, inp, { tilt: W.tilt, carry: m.carry }, dt); if (body.jumped) Sfx.play('jump'); if (body.landed) Sfx.play('land'); bounds(body, myId);
     if (body.hang) { body.hangT = (body.hangT || 0) + dt; if (!m.hang && body.hangT > 3) { body.hang = false; body.x = 0; body.y = -60; } }
+  }
+  for (const [id, p] of locals) {
+    const q = W.P[id];
+    applyBody(p, q);
+    const inp = controllerInput(id, p, p.localSeat);
+    G.stepBody(p, inp, { tilt: W.tilt, carry: q.carry }, dt);
+    if (p.jumped) Sfx.play('jump');
+    if (p.landed) Sfx.play('land');
+    bounds(p, id);
   }
   if (host) for (const id in W.P) { const q = W.P[id]; if (!q.bot) continue; let o = bots.get(id); if (!o) { bots.set(id, o = { p: G.newBody(), mem: {} }); const r = others.get(id); r ? Object.assign(o.p, r.p) : spawn(o.p, q.slot); others.delete(id); }
     applyBody(o.p, q); const r = G.think(W, id, o.p, o.mem, dt); o.p.use = r.use; for (const a of r.out) G.act(W, id, [0, ...a]); G.stepBody(o.p, r.inp, { tilt: W.tilt, carry: q.carry }, dt); bounds(o.p, id); }
@@ -174,11 +234,11 @@ function update(dt) {
   if (net && (pubT -= dt) <= 0) { pubT = .062; publish(); }
   if (net && inGame) { const ok = net.alive() && (host || performance.now() - hostSeen < 1500); lost = ok ? 0 : lost + dt; } else lost = 0; $('lost').hidden = lost < 1;
 }
-const bodyOf = id => id === myId ? body : bots.has(id) ? bots.get(id).p : (others.get(id) || {}).p;
+const bodyOf = id => id === myId ? body : locals.has(id) ? locals.get(id) : bots.has(id) ? bots.get(id).p : (others.get(id) || {}).p;
 let last = performance.now(), clock = 0, painted = 0;
 function advance(now) { let d = Math.min((now - last) / 1000, document.hidden ? 1.2 : .25); last = now; while (d > 0) { const s = Math.min(d, 1 / 60 + .001); update(s); d -= s; clock += s; } }
 function draw(now) {
-  requestAnimationFrame(draw); const dt = clamp((now - painted) / 1000, 0, .05); painted = now; if (now > last) advance(now);
+  requestAnimationFrame(draw); pads.frame(); const dt = clamp((now - painted) / 1000, 0, .05); painted = now; if (now > last) advance(now);
   const b = dispB(), players = [], m = mine(); if (inGame) { for (const id in W.P) { const p = bodyOf(id); if (p) players.push({ id, p, m: W.P[id] }); } } else { b.y += Math.sin(clock) * 6 - 60; for (let i = 0; i < 4; i++) players.push({ id: i, p: { ...G.newBody(), x: [-165, -70, 75, 160][i], f: i < 2 ? 1 : -1 }, m: { slot: i, n: '', sk: i, carry: i === 1 ? 'box' : '' } }); }
   let aim = null; if (playing() && m && !body.hang && W.ph === 'play') { const a = aimDir(), x = body.x, y = body.y - (m.carry ? 44 : 34); if (m.carry) aim = { throw: 1, x, y, vx: a.x * 640, vy: a.y * 640 }; else if (mouse.live && !isTouch || a.lock) aim = { x, y, vx: a.x, vy: a.y, lock: a.lock, lx: a.lx, ly: a.ly }; }
   R.frame({ W, b, me: body, players, ctx: playing() && W.ph === 'play' ? ctx() : null, aim, t: clock, dt, touch: isTouch, menu: !inGame || W.ph === 'lobby' });
@@ -212,7 +272,7 @@ function ui() {
     $('next').hidden = !(host && win && W.lv < 4); $('again').hidden = !host; $('toroom').hidden = !(host && net); $('waitend').hidden = host;
   }
 }
-function toggleMenu() { menuOpen = !menuOpen; for (const k in keys) keys[k] = false; ui(); }
+function toggleMenu() { menuOpen = !menuOpen; releaseInput(); ui(); }
 $('name').value = me.n; $('name').addEventListener('input', e => { me.n = e.target.value.trim().slice(0, 10) || '飛行員'; store.set('name', me.n); });
 R.init(cv);
 ['柴犬', '貓', '青蛙', '企鵝'].forEach((n, i) => { const b = el('button', 'skin'); b.id = 'skin' + i; b.append(face(i), el('span', '', n)); b.setAttribute('aria-pressed', String(me.sk === i)); b.onclick = () => { me.sk = i; store.set('skin', i); document.querySelectorAll('.skin').forEach((x, j) => x.setAttribute('aria-pressed', String(i === j))); }; $('skins').append(b); });

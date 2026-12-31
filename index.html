@@ -61,6 +61,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:17px;backg
 <div id="turn">打橫部電話會好玩啲</div>
 <section id="title" class="panel">
   <h1>一籃子麻煩</h1><p class="sub">1 至 4 人合作。冇軚盤，只可以升降搵風。鉤貨、送貨，唔好俾風暴追到。</p>
+  <p id="controllerJoin" hidden>手掣 A 確認。自己開波後，其他手掣撳 Start 加入，最多 4 人。</p>
   <input id="name" maxlength="10" autocomplete="off" aria-label="你嘅名">
   <div id="skins"></div><div class="lvs" id="lvA"></div><p id="lvD"></p>
   <div id="rooms"></div><button id="make" class="go wide">開房同朋友玩</button>
@@ -78,9 +79,10 @@ table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:17px;backg
 </section>
 <section id="menu" class="panel mid" hidden>
   <h2>點玩</h2>
+  <p id="controllerHelp" hidden>手掣左搖桿行，A 跳，Y 落，X 用，B 鉤／掟，Start 選單。</p>
   <div id="keys"><b>A D</b><span>行。所有人嘅重量都會令個籃傾側</span><b>W 或 Space</b><span>跳。補窿要跳上兩邊木板</span><b>S</b><span>由木板跳返落嚟</span><b>左鍵或 J</b><span>射鉤攞嘢、打海鷗。手上有嘢就係掟出去</span><b>F 或 E</b><span>執嘢、入煤、拉隊友。㩒住就係噴火、放氣、補窿</span><b>1 至 4</b><span>嗌隊友</span></div>
   <button id="resume" class="go wide">繼續玩</button><button id="snd" class="wide"></button><button id="quit" class="wide">離開呢局</button>
 </section>
 <div id="toast" role="status" hidden></div><div id="lost" hidden>斷咗線，重新連緊…</div>
-<script src="sim.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="render.js"></script><script src="main.js"></script>
+<script src="sim.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="render.js"></script><script src="input.js"></script><script src="main.js"></script>
 </body></html>
