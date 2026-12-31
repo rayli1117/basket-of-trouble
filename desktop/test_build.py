@@ -22,6 +22,7 @@ class Resources(unittest.TestCase):
         html, files = build.game_files(build.ROOT)
         self.assertNotIn(build.FONT, html)
         self.assertIn("hints.js", files)
+        self.assertLess(files.index("language.js"), files.index("hints.js"))
         self.assertIn("vendor/peerjs.min.js", files)
         self.assertNotIn("vendor/peerjs.LICENSE", files)
 

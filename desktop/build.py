@@ -22,7 +22,7 @@ FONT = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LX
 
 # Reviewed classic scripts, in load order. input.js joins the sequence with
 # couch co-op. PeerJS is requested lazily by net.js, never at offline startup.
-SCRIPTS = ("sim.js", "commands.js", "net.js", "audio.js", "hints.js", "render.js",
+SCRIPTS = ("sim.js", "commands.js", "net.js", "audio.js", "language.js", "hints.js", "render.js",
            "local-ui.js", "input.js", "main.js")
 LAZY = ("vendor/peerjs.min.js",)
 

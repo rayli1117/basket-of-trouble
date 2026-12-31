@@ -52,14 +52,14 @@ table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:17px;backg
 #endS{font-size:58px;line-height:1.1;color:#e08a00}#lvD{font-size:15px;margin:0 0 4px;color:#6d5a4b}
 #title,#room{padding:16px 20px}#title p{margin-bottom:8px}#title .sub{font-size:16px}
 @media(max-width:700px) and (orientation:portrait){#title,#room{left:50%;top:auto;bottom:10px;transform:translateX(-50%)}}
-@media(max-height:560px) and (min-width:640px){#title,#room{width:min(700px,calc(100vw - 24px));columns:2;column-gap:20px}#title>*,#room>*{break-inside:avoid}#title h1{font-size:32px}.skin{min-height:0}.lv{min-height:44px}}
+@media(max-height:560px) and (min-width:640px){#title,#room{width:min(700px,calc(100vw - 24px));display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}#title h1{font-size:32px}.skin{min-height:0}.lv{min-height:44px}}
 #liveNotice{background:#ffe0c7;border-radius:8px;padding:6px;color:#922614}
 #keys b{color:#a13020}#keys b span:last-child,.touch #keys b span:first-child{display:none}
 .touch #keys b span:last-child{display:inline}
-body.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{display:none}
+body.touch.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{display:none}
 @media(max-height:560px) and (min-width:640px){
   #menu{width:min(730px,96vw);display:grid;grid-template-columns:1fr 160px;gap:6px 16px;align-items:center}
-  #menu h2,#liveNotice,#controllerHelp{grid-column:1/-1;margin:0}
+  #menu header,#liveNotice,#controllerHelp{grid-column:1/-1;margin:0}
   #keys{grid-row:span 3;margin:4px 0;font-size:14px}
 }
 .mixer{margin-top:8px;background:#ffe8b4;border-radius:10px;padding:4px 10px}
@@ -69,6 +69,40 @@ body.help #pad,body.help #emo,body.help #turn,body.help #top,body.help #room{dis
 #title summary{cursor:pointer;text-align:center;padding:7px 0}
 #menu .mixer{grid-column:1/-1}
 @media(max-height:560px) and (min-width:640px){#menu .mixer{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:0}}
+header{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+header h1{font-size:clamp(26px,8vw,46px)}
+header h2{margin:0}
+.language{flex:none;font-size:15px;padding:3px 9px;min-height:38px;background:#fff9e6}
+.mate b,td:first-child{overflow-wrap:anywhere}
+#toast,#lost{white-space:normal;width:max-content;max-width:94vw;text-align:center}
+#menu #toast{position:static;transform:none;grid-column:1/-1;width:100%;margin-bottom:5px;font-size:15px;padding:4px}
+html[lang=en] h1{font:bold clamp(23px,6.8vw,31px)/1.05 "Trebuchet MS",sans-serif;letter-spacing:-1.1px}
+html[lang=en] body{font-family:"Trebuchet MS",sans-serif}
+html[lang=en] .lv{font-size:15px;font-weight:600}
+html[lang=en] .lv b{font-weight:600}
+html[lang=en] #pad .A{font-size:14px}
+html[lang=en] #emo button{padding:0 6px}
+html[lang=en] #code{font-size:46px}
+html[lang=en] #stats{font-size:15px}
+@media(max-width:480px){
+  html[lang=en] #stats{font-size:12px}
+  html[lang=en] th,html[lang=en] td{padding:5px 2px}
+  html[lang=en] .lv{font-size:13px}
+  html[lang=en] #keys{grid-template-columns:auto 1fr;gap:6px;font-size:14px}
+}
+@media(max-height:560px) and (min-width:640px){
+  #menu header{grid-column:1/-1}
+  html[lang=en] #keys{line-height:1.18}
+  #title .lvs{margin-top:0}
+  #title .lv{min-height:40px;padding:2px}
+  #title .mixer{margin-top:4px}
+  #title #msg:empty{display:none}
+  #title summary{padding:3px}
+  #title p{margin-bottom:4px}
+  #title .wide,#title .row,#title #joinF{margin-top:5px}
+  #title .skin{padding:2px}
+  #title #skins{margin:6px 0}
+}
 body.padMode #keys b span{display:none}
 .padMode #keys b::after{content:attr(data-pad)}
 body.help #toast{top:6px;font-size:14px;pointer-events:none}
@@ -92,26 +126,30 @@ body.help #toast{top:6px;font-size:14px;pointer-events:none}
 <div id="pad"><button class="L" data-k="l">左</button><button class="R" data-k="r">右</button><button class="D" data-k="d">落</button><button class="J" data-k="j">跳</button><button class="A" data-k="a">鉤／掟</button><button class="U" data-k="u">用</button></div>
 <div id="turn">打橫部電話會好玩啲</div>
 <section id="title" class="panel">
-  <h1>一籃子麻煩</h1><p class="sub">1 至 4 人合作。冇軚盤，只可以升降搵風。鉤貨、送貨，唔好俾風暴追到。</p>
+  <div>
+  <header><h1>一籃子麻煩</h1><button id="titleLanguage" class="language"></button></header><p class="sub">1 至 4 人合作。冇軚盤，只可以升降搵風。鉤貨、送貨，唔好俾風暴追到。</p>
   <p id="controllerJoin" hidden>手掣 A 確認。自己開波後，其他手掣撳 Start 加入，最多 4 人。</p>
   <input id="name" maxlength="10" autocomplete="off" aria-label="你嘅名">
-  <div id="skins"></div><div class="lvs" id="lvA"></div><p id="lvD"></p>
+  <div id="skins"></div></div>
+  <div><div class="lvs" id="lvA"></div><p id="lvD"></p>
   <div id="rooms"></div><button id="make" class="go wide">開房同朋友玩</button>
   <form id="joinF"><input id="codeIn" maxlength="4" placeholder="4 位房號" aria-label="房號" autocomplete="off"><button>入房</button></form>
   <div class="row"><button id="solo">自己開波</button><button id="botN">電腦隊友：1</button></div><p id="msg" role="status"></p>
-  <details class="mixer"><summary>聲音設定</summary><button id="sndTitle" class="wide"></button></details>
+  <details class="mixer"><summary>聲音設定</summary><button id="sndTitle" class="wide"></button></details></div>
 </section>
 <section id="room" class="panel" hidden>
+  <div>
   <div class="row" style="margin:0;align-items:center"><div id="code"></div><button id="copy">抄低邀請</button></div><p id="how" style="font-size:15px;margin:6px 0"></p>
-  <div id="crew"></div><div class="lvs" id="lvB"></div>
-  <button id="addbot" class="wide">加電腦隊友</button><button id="start" class="go wide">起飛！</button><p id="wait" style="margin:12px 0 0">等房主揀關同起飛。你可以喺個籃度行吓跳吓先。</p><button id="leave" class="wide">離開</button>
+  <div id="crew"></div></div>
+  <div><div class="lvs" id="lvB"></div>
+  <button id="addbot" class="wide">加電腦隊友</button><button id="start" class="go wide">起飛！</button><p id="wait" style="margin:12px 0 0">等房主揀關同起飛。你可以喺個籃度行吓跳吓先。</p><button id="leave" class="wide">離開</button></div>
 </section>
 <section id="end" class="panel mid" hidden>
   <h2 id="endT"></h2><div id="endS"></div><p id="endN"></p><table id="stats"></table>
   <button id="next" class="go wide">下一關</button><button id="again" class="go wide">再嚟一次</button><button id="toroom" class="wide">返去房間</button><p id="waitend">等房主決定下一步。</p><button id="endquit" class="wide">離開</button>
 </section>
 <section id="menu" class="panel mid" hidden>
-  <h2>點玩</h2>
+  <header><h2>點玩</h2><button id="menuLanguage" class="language"></button></header>
   <p id="controllerHelp" hidden>Start 選單，A 確認，B 返回。LB 升高、RB 落低、LT 入煤、RT 救命。</p>
   <p id="liveNotice" hidden>連線中，開選單唔會暫停！</p>
   <div id="seatTools" hidden>
@@ -123,5 +161,5 @@ body.help #toast{top:6px;font-size:14px;pointer-events:none}
   <div class="mixer"></div>
 </section>
 <div id="toast" role="status" hidden></div><div id="lost" hidden>斷咗線，重新連緊…</div>
-<script src="sim.js"></script><script src="commands.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="local-ui.js"></script><script src="input.js"></script><script src="main.js"></script>
+<script src="sim.js"></script><script src="commands.js"></script><script src="net.js"></script><script src="audio.js"></script><script src="language.js"></script><script src="hints.js"></script><script src="render.js"></script><script src="local-ui.js"></script><script src="input.js"></script><script src="main.js"></script>
 </body></html>
