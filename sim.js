@@ -93,8 +93,9 @@ function addPlayer(W, id, info) {
   return W.P[id] = { slot, n: String(info.n || '玩家').slice(0, 10), sk: num(info.sk) & 3, bot: info.bot ? 1 : 0, carry: '', hang: 0, hx: 0, rs: 0, ack: 0, kn: 0, kx: 0, ky: 0, s: [0, 0, 0, 0, 0] };   // s: burns, hooks, deliveries, rescues, falls
 }
 function startRun(W, seed, lv) {
+  W.call = null;
   const keep = { P: W.P, run: W.run + 1, evn: W.evn, ev: W.ev, T: W.T }; Object.assign(W, newWorld(seed, lv), keep); W.ph = 'play'; W.t0 = W.T;
-  for (const p of Object.values(W.P)) { p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; }
+  for (const p of Object.values(W.P)) { p.carry = ''; if (p.hang) { p.hang = 0; p.rs++; } p.s = [0, 0, 0, 0, 0]; p.coverUntil = 0; }
   item(W, 'coal', 100, 0); item(W, 'coal', -70, 0); item(W, 'box', 170, 0); ev(W, 'go');
 }
 function item(W, k, x, y, vx = 0, vy = 0, by = '') { if (W.items.length >= 18) W.items.shift(); const o = { id: nid(W), k, x, y, vx, vy, by, a: 0 }; W.items.push(o); return o; }
@@ -131,9 +132,23 @@ function context(W, id, x, y) {
   if (m.carry) return { k: 'put', t: '放低' };
   return null;
 }
+// Cover the current stretch and the next village while a human pilots.
+// Distance, not a button cadence: the assignment survives slow headwinds.
+function coverFreight(W, m) {
+  m.coverUntil = (Math.floor(W.b.x / C.SEG) + 2) * C.SEG;
+}
 function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
   const m = W.P[id]; if (!m) return; const k = a[1], x = clamp(num(a[2]), -900, 900), y = clamp(num(a[3]), -900, 900);
-  if (k === 'emo') { const e = clamp(num(a[4]) | 0, 0, 3); ev(W, 'emo', m.slot, 0, e); if (!m.bot && e < 3 && W.ph === 'play') { W.call = { k: e, t: W.T, h: -W.b.y + [320, -320, 0][e] }; for (const q in W.P) if (W.P[q].bot) { ev(W, 'emo', W.P[q].slot, 0, 4); break; } } return; }   // computer teammates obey calls
+  if (k === 'emo') {
+    const e = clamp(num(a[4]) | 0, 0, 3);
+    ev(W, 'emo', m.slot, 0, e);
+    if (!m.bot && e < 3 && W.ph === 'play') {
+      coverFreight(W, m);
+      W.call = { k: e, t: W.T, h: -W.b.y + [320, -320, 0][e] };
+      for (const q in W.P) if (W.P[q].bot) { ev(W, 'emo', W.P[q].slot, 0, 4); break; }
+    }
+    return;
+  }
   if (W.ph !== 'play') return;
   if (k === 'fall') { if (!m.hang) { m.hang = crew(W) > 1 ? 9 : 3; m.hx = x < 0 ? -C.HB : C.HB; m.s[4]++; if (m.carry) { toss(W, { k: m.carry, x, y, vx: 0, vy: 0 }); m.carry = ''; } ev(W, 'fall', x, y, m.slot); } return; }
   if (m.hang) return;
@@ -162,7 +177,12 @@ function stepWorld(W, pos, dt) {
   const L = LEVELS[W.lv], b = W.b, ids = Object.keys(W.P), n = crew(W), t = W.T - W.t0; W.hit = Math.max(0, W.hit - dt);
   /* stations: holding F */
   let burn = 0, vent = 0; W.tg = 0;
-  for (const q of ids) { const p = pos[q], m = W.P[q]; if (!p || !p.use || m.hang) continue; const c = context(W, q, p.x, p.y); if (!c || !c.hold) continue;
+  for (const q of ids) { const p = pos[q], m = W.P[q];
+    if (m.coverUntil && b.x >= m.coverUntil) m.coverUntil = 0;
+    if (!p || !p.use || m.hang) continue;
+    const c = context(W, q, p.x, p.y);
+    if (!c || !c.hold) continue;
+    if (!m.bot) coverFreight(W, m);
     if (c.k === 'burn') { burn = 1; m.s[0] += dt; } else if (c.k === 'vent') vent = 1; else if (c.k === 'patch') { const h = perchHole(W, p.x, p.y); if (h && (h.p -= dt / 1.1) <= 0) { W.holes.splice(W.holes.indexOf(h), 1); ev(W, 'patched', h.x, -230); } } }
   if (burn && !W.blast) ev(W, 'burn'); if (vent && !W.vent) ev(W, 'vent', ST.vent, -60); W.blast = burn; W.vent = vent;
   /* lift */
@@ -241,13 +261,19 @@ function hole(W, x) { if (W.holes.length >= 4) return; x = x || (Math.random() <
 const bob = (o, T) => o.st ? o.y : o.y + Math.sin(T * 1.4 + o.id) * 12;
 function picksNear(W, x, r = 1) { const s = Math.floor(x / C.SEG), out = []; for (let i = s - r; i <= s + r; i++) out.push(...seg(W, i).picks); return out; }
 /* Keyboard and touch aiming: the nearest sensible target in reach. */
-function autoAim(W, id, p) {
+function autoAim(W, id, p, supportOnly = false) {
   const m = W.P[id]; if (!m) return null;
   if (m.carry) { if (m.carry === 'coal' && Math.abs(p.x) > 40) { const q = .5 * Math.asin(Math.min(1, 1300 * Math.abs(p.x) / 409600)) + .03; return { x: -Math.sign(p.x) * Math.cos(q), y: -Math.sin(q) }; } return { x: p.f * .8, y: -.6 }; }
   let best = null, bd = 1e9; const c = Math.cos(W.tilt), s = Math.sin(W.tilt), px = W.b.x + p.x * c - (p.y - 34) * s, py = W.b.y + p.x * s + (p.y - 34) * c;
   const add = (x, y, w) => { const dx = x - px, dy = y - py, d = Math.hypot(dx, dy); if (d < C.HOOK - 15 && d * w < bd) { bd = d * w; best = { x: dx * c + dy * s, y: -dx * s + dy * c }; } };
   for (const d of W.birds) if (!d.dead) { const x = d.lx * c - d.ly * s, y = d.lx * s + d.ly * c; add(W.b.x + x, W.b.y + y, d.p < 3.4 ? .3 : .6); }
-  for (const o of picksNear(W, W.b.x)) if (!W.gone[o.id] && !W.hooks.some(h => h.c && 0)) { const d = Math.hypot(o.x - px, o.y - py) / C.HOOKV; add(o.x - W.b.vx * d, bob(o, W.T) - W.b.vy * d, o.k === 'goat' ? 2 : W.fuel < 45 && o.k === 'coal' ? .5 : 1); }
+  for (const o of picksNear(W, W.b.x)) {
+    if (W.gone[o.id]) continue;
+    // Let the free hook operator choose freight. Keep fuel, kits and birds.
+    if (supportOnly && (o.k === 'box' || o.k === 'goat')) continue;
+    const d = Math.hypot(o.x - px, o.y - py) / C.HOOKV;
+    add(o.x - W.b.vx * d, bob(o, W.T) - W.b.vy * d, o.k === 'goat' ? 2 : W.fuel < 45 && o.k === 'coal' ? .5 : 1);
+  }
   return best;
 }
 /* Where something thrown from (x,y) in the basket will land, in world x. Same numbers as the real fall. */
@@ -329,7 +355,21 @@ function think(W, id, p, mem, dt) {
   if (W.holes.length && (n === 1 || !pilot || bots.length === 1 && slack < .5)) { const h = W.holes[0], x = Math.sign(h.x) * 140; if (p.on === 'p' && Math.sign(p.x) === Math.sign(h.x)) use = go(x, 40); else if (go(x, 20) && p.on === 'f') inp.j = 1; return { inp, out, use }; }
   if (p.on === 'p' && !W.holes.length) inp.d = 1;
   if (!m.carry && nextV(W) < 900) { const o = W.items.filter(o => o.k === 'box' || o.k === 'goat').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (o) { if (go(o.x, 18)) act('use'); return { inp, out, use }; } }
-  if (!m.carry && !W.hooks.some(h => h.by === id)) { const a = autoAim(W, id, p); if (a && mem.cd <= 0 && (W.items.length < 11 || W.birds.length)) { const e = .06 * (Math.random() - .5), l = Math.hypot(a.x, a.y); act('fire', a.x / l + e, a.y / l + e); mem.cd = .9; } }
+  if (!m.carry && mem.cd <= 0 && !W.hooks.some(h => h.by === id) && (W.items.length < 11 || W.birds.length)) {
+    // A player calling the flight, working a station or firing a hook
+    // can leave collection to us. No change to the player's own auto-aim.
+    const supportOnly = ids.some(q => {
+      const body = others(q), mate = W.P[q];
+      return q !== id && !mate.bot && !mate.hang && body && !body.use && !(body.stun > 0)
+        && W.b.x >= (mate.coverUntil || 0) && !W.hooks.some(h => h.by === q);
+    });
+    const a = autoAim(W, id, p, supportOnly);
+    if (a) {
+      const e = .06 * (Math.random() - .5), l = Math.hypot(a.x, a.y);
+      act('fire', a.x / l + e, a.y / l + e);
+      mem.cd = .9;
+    }
+  }
   if (Math.abs(W.tilt) > .1) go(-Math.sign(W.tilt) * 150, 30); else go([30, -90, 110, -30][m.slot], 40);
   return { inp, out, use };
 }
