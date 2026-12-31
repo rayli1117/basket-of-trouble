@@ -10,6 +10,8 @@
 
 `vendor/peerjs.min.js` 係 [PeerJS](https://github.com/peers/peerjs)，MIT 授權。
 
+完整回歸可用 [本機 QA 指南](tests/QA.md) 跑固定種子、Chromium、兩種連線同離線封裝，逐項保留結果。
+
 ## 救援回歸測試
 
 - 用 Node.js 20 或以上執行 `node --test`，毋須安裝套件。
