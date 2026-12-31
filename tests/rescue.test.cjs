@@ -114,3 +114,29 @@ test('solo auto-climb still works without a rescuer', () => {
   assert.equal(w.P.human.rs, 1);
   assert.deepEqual(w.P.human.s, [0, 0, 0, 0, 1]);
 });
+
+test('same rail, 16 ms apart: a client rescues the earlier fall despite equal snapshot timers', () => {
+  const w = game();
+  G.addPlayer(w, 'first', {});
+  G.addPlayer(w, 'rescuer', {});
+  fall(w, 'first'); // slot 1 before slot 0
+  G.stepWorld(w, {}, .016);
+  fall(w, 'human');
+  const client = G.unpack(JSON.parse(JSON.stringify(G.pack(w))));
+  assert.equal(client.P.first.hang, client.P.human.hang);
+  assert.equal(G.context(w, 'rescuer', 160, 0).q, 'first');
+  const c = G.context(client, 'rescuer', 160, 0);
+  assert.equal(c.q, 'first');
+  G.act(w, 'rescuer', [1, 'use', 160, 0, c.k, c.q]);
+  assert.equal(w.P.first.rs, 1);
+  assert.ok(w.P.human.hang);
+  assert.equal(w.P.rescuer.s[3], 1);
+  assert.equal(G.context(w, 'rescuer', 160, 0).q, 'human');
+});
+
+test('an active fall stays visible in the last 40 ms before auto-climb', () => {
+  const w = game('pilot');
+  fall(w, 'human');
+  w.P.human.hang = .04;
+  assert.equal(G.context(G.unpack(G.pack(w)), 'pilot', 160, 0).q, 'human');
+});

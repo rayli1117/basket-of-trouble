@@ -112,7 +112,8 @@ const perchHole = (W, x, y) => W.holes.find(h => Math.abs(y + 128) < 14 && Math.
 function hangingCrew(W) {
   return Object.keys(W.P).filter(q => W.P[q].hang).sort((a, b) => {
     const x = W.P[a], y = W.P[b];
-    return x.bot - y.bot || x.hang - y.hang || x.slot - y.slot;
+    // Countdown timers are rounded on the wire. Order by the host's fall event instead.
+    return x.bot - y.bot || x.fallId - y.fallId || x.hang - y.hang || x.slot - y.slot;
   });
 }
 /* What F would do right here. The page shows it as the prompt; the host acts on it. */
@@ -150,7 +151,7 @@ function act(W, id, a) {   // a = [seq, kind, x, y, p1, p2]
     return;
   }
   if (W.ph !== 'play') return;
-  if (k === 'fall') { if (!m.hang) { m.hang = crew(W) > 1 ? 9 : 3; m.hx = x < 0 ? -C.HB : C.HB; m.s[4]++; if (m.carry) { toss(W, { k: m.carry, x, y, vx: 0, vy: 0 }); m.carry = ''; } ev(W, 'fall', x, y, m.slot); } return; }
+  if (k === 'fall') { if (!m.hang) { m.hang = crew(W) > 1 ? 9 : 3; m.hx = x < 0 ? -C.HB : C.HB; m.s[4]++; if (m.carry) { toss(W, { k: m.carry, x, y, vx: 0, vy: 0 }); m.carry = ''; } ev(W, 'fall', x, y, m.slot); m.fallId = W.evn; } return; }
   if (m.hang) return;
   if (k === 'fire') {   // throw what you carry, or shoot the hook
     const l = Math.hypot(num(a[4]), num(a[5])) || 1, ux = num(a[4]) / l, uy = num(a[5]) / l;
@@ -289,7 +290,12 @@ const overVillage = W => { const x = W.b.x + W.b.vx * .85, v = seg(W, Math.floor
 const R = Math.round, R1 = v => Math.round(v * 10) / 10, R3 = v => Math.round(v * 1000) / 1000, KI = ['', 'coal', 'box', 'kit', 'goat'];
 const F = ['tilt', 'vt', 'heat', 'fuel', 'hp', 'storm', 'score', 'lost', 'go', 'bolt', 'blast', 'vent', 'stars', 'evn', 'nid', 't0', 'T'];
 function pack(W) {
-  const P = {}; for (const q in W.P) { const p = W.P[q]; P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), R1(p.hang), p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)]; }
+  const P = {};
+  for (const q in W.P) {
+    const p = W.P[q], hang = p.hang ? Math.max(.1, R1(p.hang)) : 0;
+    P[q] = [p.slot, p.n, p.sk, p.bot, KI.indexOf(p.carry), hang, p.hx, p.rs, p.ack, p.kn, p.kx, p.ky, p.s.map(R)];
+    if (hang) P[q].push(p.fallId || 0);
+  }
   return { r: W.run, h: W.ph, d: W.sd, l: W.lv, b: [R1(W.b.x), R1(W.b.y), R1(W.b.vx), R1(W.b.vy)], f: F.map(k => R3(W[k])), P, i: W.items.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]), a: W.fall.map(o => [o.id, KI.indexOf(o.k), R(o.x), R(o.y), R(o.vx), R(o.vy)]),
     g: Object.keys(W.gone).map(Number), u: W.birds.map(o => [o.id, R(o.lx), R(o.ly), R(o.tx), R(o.ty), R1(o.p), o.dead]), k: W.hooks.map(h => [h.by, R(h.x), R(h.y), R3(h.ux), R3(h.uy), R(h.d), h.back, KI.indexOf(h.c)]), o: W.holes.map(h => [h.id, R(h.x), R3(h.p)]), q: W.rocks.map(o => [o.id, R(o.x), R(o.y), R(o.vy)]), e: W.ev, w: W.why };
 }
@@ -297,7 +303,7 @@ const arr = v => Array.isArray(v) ? v : [], rows = (v, n = 24) => arr(v).slice(0
 function unpack(a) {   // everything from the network is coerced, never trusted
   if (!a || typeof a !== 'object') return null; const W = newWorld(num(a.d), clamp(num(a.l) | 0, 0, LEVELS.length - 1)), b = arr(a.b);
   W.run = num(a.r); W.ph = ['lobby', 'play', 'over', 'win'].includes(a.h) ? a.h : 'lobby'; W.b = { x: num(b[0]), y: num(b[1]), vx: num(b[2]), vy: num(b[3]) }; F.forEach((k, i) => W[k] = num(arr(a.f)[i], W[k]));
-  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) }; }
+  for (const q of Object.keys(a.P || {}).slice(0, C.MAXP)) { const p = arr(a.P[q]); W.P[q] = { slot: clamp(num(p[0]) | 0, 0, 3), n: String(p[1] ?? '').slice(0, 10), sk: num(p[2]) & 3, bot: num(p[3]), carry: KI[num(p[4])] || '', hang: num(p[5]), fallId: num(p[13]), hx: num(p[6]), rs: num(p[7]), ack: num(p[8]), kn: num(p[9]), kx: num(p[10]), ky: num(p[11]), s: [0, 1, 2, 3, 4].map(i => num(arr(p[12])[i])) }; }
   const it = r => ({ id: r[0], k: KI[r[1]] || 'box', x: num(r[2]), y: num(r[3]), vx: num(r[4]), vy: num(r[5]), by: '', a: 9 }); W.items = rows(a.i).map(it); W.fall = rows(a.a).map(it);
   for (const k of arr(a.g).slice(0, 80)) W.gone[num(k)] = 1; W.birds = rows(a.u).map(r => ({ id: r[0], lx: num(r[1]), ly: num(r[2]), tx: num(r[3]), ty: num(r[4]), p: num(r[5]), dead: num(r[6]), vy: 0 }));
   W.hooks = arr(a.k).slice(0, 4).filter(Array.isArray).map(r => ({ by: String(r[0]), x: num(r[1]), y: num(r[2]), ux: num(r[3]), uy: num(r[4]), d: num(r[5]), back: num(r[6]), c: KI[num(r[7])] || '' }));
