@@ -14,8 +14,8 @@ const MAP = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyS: 'd', 
 const playing = () => inGame && !menuOpen && ['lobby', 'play'].includes(W.ph), mine = () => W.P[myId];
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; Sfx.start();
-  if (e.code === 'Escape' && inGame) return toggleMenu();
-  if (/^Digit[1-4]$/.test(e.code) && inGame) return doAct('emo', +e.code[5] - 1);
+  if (e.code === 'Escape' && inGame && !e.repeat) return toggleMenu();
+  if (/^Digit[1-4]$/.test(e.code) && playing()) return doAct('emo', +e.code[5] - 1);
   const k = MAP[e.code]; if (!k || !playing()) return; if (e.target.tagName === 'BUTTON') e.target.blur(); e.preventDefault(); if (!e.repeat) { if (k === 'a') mouse.live = false; press(k); }
 });
 addEventListener('keyup', e => { const k = MAP[e.code]; if (k) keys[k] = false; });
@@ -144,14 +144,19 @@ const busy = s => { $('msg').textContent = s; };
 function face(k, size = 52) { const c = el('canvas', 'face'); c.width = c.height = 120; c.style.width = c.style.height = size + 'px'; R.portrait(c, k); return c; }
 const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 function levels(box, can) { box.replaceChildren(); LEVELS.forEach((L, i) => { const b = el('button', 'lv'); b.id = box.id + i; b.append(el('b', '', L.n), el('small', '', i < 5 ? starText(num(stars[i])) : best ? '最遠 ' + best + ' 米' : '無盡')); b.title = L.d; b.setAttribute('aria-pressed', String(i === level)); b.disabled = !can; b.onclick = () => { level = i; store.set('level', i); if (inGame) W.lv = i; else W = G.newWorld(7, i); ui(); }; box.append(b); }); }
+let helpRun;
 function ui() {
+  // A remote finish or restart must also release the guest's controls.
+  if (!inGame || W.run !== helpRun || !['play', 'lobby'].includes(W.ph)) menuOpen = false;
+  document.body.classList.toggle('help', menuOpen);
+  $('liveNotice').hidden = !net;
   lastKey = uiKey(); const ph = W.ph; if (inGame && !host) level = W.lv;
   $('title').hidden = inGame; $('room').hidden = !(inGame && ph === 'lobby'); $('end').hidden = !(inGame && ['over', 'win'].includes(ph)); $('menu').hidden = !menuOpen;
   document.body.classList.toggle('playing', inGame && ['lobby', 'play'].includes(ph)); document.body.classList.toggle('touch', isTouch);
   levels($('lvA'), true); levels($('lvB'), host); $('lvD').textContent = LEVELS[level].d;
   if (!$('room').hidden) {
     $('code').textContent = code; const box = $('crew'); box.replaceChildren(); const n = Object.keys(W.P).length;
-    for (const [id, p] of Object.entries(W.P).sort((a, b) => a[1].slot - b[1].slot)) { const r = el('div', 'mate'); r.style.setProperty('--c', R.COL[p.slot]); r.append(face(p.sk, 44), el('b', '', p.n), el('span', 'tag', p.bot ? '電腦' : id === myId ? '你' : id === hostId ? '房主' : '')); if (p.bot && host) { const x = el('button', 'x', '踢走'); x.onclick = () => { delete W.P[id]; bots.delete(id); ui(); }; r.append(x); } box.append(r); }
+    for (const [id, p] of Object.entries(W.P).sort((a, b) => a[1].slot - b[1].slot)) { const r = el('div', 'mate'); r.style.setProperty('--c', R.COL[p.slot]); r.append(face(p.sk, 44), el('b', '', 'P' + (p.slot + 1) + ' · ' + p.n), el('span', 'tag', p.bot ? '電腦' : id === myId ? '你' : id === hostId ? '房主' : '')); if (p.bot && host) { const x = el('button', 'x', '踢走'); x.onclick = () => { delete W.P[id]; bots.delete(id); ui(); }; r.append(x); } box.append(r); }
     if (n < 4) box.append(el('div', 'mate empty', `仲有 ${4 - n} 個位，等緊朋友…`)); $('addbot').hidden = !host || n >= 4; $('start').hidden = !host; $('wait').hidden = host;
   }
   if (!$('end').hidden) {
@@ -162,7 +167,14 @@ function ui() {
     $('next').hidden = !(host && win && W.lv < 4); $('again').hidden = !host; $('toroom').hidden = !(host && net); $('waitend').hidden = host;
   }
 }
-function toggleMenu() { menuOpen = !menuOpen; for (const k in keys) keys[k] = false; ui(); }
+function toggleMenu() {
+  if (!['play', 'lobby'].includes(W.ph)) return;
+  helpRun = W.run;
+  menuOpen = !menuOpen;
+  for (const k in keys) keys[k] = false;
+  ui();
+  if (menuOpen) $('resume').focus({ preventScroll: true });
+}
 $('name').value = me.n; $('name').addEventListener('input', e => { me.n = e.target.value.trim().slice(0, 10) || '飛行員'; store.set('name', me.n); });
 R.init(cv);
 ['柴犬', '貓', '青蛙', '企鵝'].forEach((n, i) => { const b = el('button', 'skin'); b.id = 'skin' + i; b.append(face(i), el('span', '', n)); b.setAttribute('aria-pressed', String(me.sk === i)); b.onclick = () => { me.sk = i; store.set('skin', i); document.querySelectorAll('.skin').forEach((x, j) => x.setAttribute('aria-pressed', String(i === j))); }; $('skins').append(b); });
